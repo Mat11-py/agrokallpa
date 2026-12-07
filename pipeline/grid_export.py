@@ -13,10 +13,11 @@ import numpy as np
 
 from rules import NIGHT_HOURS, parse_utc, to_peru
 
-MAX_BYTES = 1_500_000
+MAX_BYTES = 1_750_000
 MAGIC = b"AKG1"
 FIELD_ORDER = ("t_c", "rh", "wind_speed", "u", "v", "tmin_night", "dem_m")
-FIELD_ORDER_WITH_REF = ("t_c", "t_ref27_c", "rh", "wind_speed", "u", "v", "tmin_night", "dem_m")
+# Sin dem_m: el cliente ya carga /dem-grid.json; así cabe t_ref27 del comparador.
+FIELD_ORDER_WITH_REF = ("t_c", "t_ref27_c", "rh", "wind_speed", "u", "v", "tmin_night")
 
 
 def resample_gfs_to_wrf(
@@ -129,12 +130,13 @@ def build_grid_payload(
         "u": u,
         "v": v,
         "tmin_night": tmin_night,
-        "dem_m": np.asarray(static["dem"], dtype=np.float32),
     }
     order = FIELD_ORDER
     if t_ref27_c is not None:
         arrays["t_ref27_c"] = np.asarray(t_ref27_c, dtype=np.float32)
         order = FIELD_ORDER_WITH_REF
+    else:
+        arrays["dem_m"] = np.asarray(static["dem"], dtype=np.float32)
 
     wrf_lats = np.asarray(static["wrf_lats"], dtype=np.float64)
     wrf_lons = np.asarray(static["wrf_lons"], dtype=np.float64)
