@@ -20,11 +20,13 @@ def test_grid_payload_under_size_limit(tmp_path):
         pred[i, ..., 1] = 275 + 6 * np.cos(i / 10) + xx * 0.05
         pred[i, ..., 2] = 1.2 + yy * 0.01
         pred[i, ..., 3] = -0.4 - xx * 0.01
-    payload = build_grid_payload(pred, times, static, now_utc=now)
+    t_ref = pred[..., 1] - 273.15 + 1.5
+    payload = build_grid_payload(pred, times, static, now_utc=now, t_ref27_c=t_ref)
     path = tmp_path / "grid.json"
     size = write_grid(payload, path)
     assert size <= MAX_BYTES
     assert path.read_bytes()[:4] == MAGIC
+    assert "t_ref27_c" in payload["meta"]["fields"]
 
     import gzip
     import json

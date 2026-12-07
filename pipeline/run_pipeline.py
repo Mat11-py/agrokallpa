@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from gfs_fetch import fetch_district_extras, fetch_gfs_grid, load_districts, load_static
-from grid_export import build_grid_payload, write_grid
+from grid_export import build_grid_payload, resample_gfs_to_wrf, write_grid
 from rules import dew_point_c, evaluate_all, parse_utc
 from notify import notify_after_run
 from store import (
@@ -240,7 +240,15 @@ def run(local_only: bool = False) -> int:
         semaforos = evaluate_all(series, now_utc=now)
         t0 = stage("reglas", t0)
 
-        payload = build_grid_payload(pred, times, static, now_utc=now)
+        t_gfs_c = gfs["X"][indices, :, :, 1] - 273.15
+        t_ref_grid = resample_gfs_to_wrf(
+            t_gfs_c,
+            gfs["gfs_lats"],
+            gfs["gfs_lons"],
+            static["wrf_lats"],
+            static["wrf_lons"],
+        )
+        payload = build_grid_payload(pred, times, static, now_utc=now, t_ref27_c=t_ref_grid)
         OUT_DIR.mkdir(parents=True, exist_ok=True)
         grid_path = OUT_DIR / "grid.json"
         nbytes = write_grid(payload, grid_path)

@@ -243,13 +243,17 @@ textarea {
   color: var(--brand-green-900);
   border: 1.5px solid var(--brand-green-900);
   border-radius: 0.5rem;
-  font: 800 0.7rem/1.2 var(--font-nunito), "Nunito Sans", sans-serif;
-  padding: 0.2rem 0.35rem;
+  font: 800 0.68rem/1.15 var(--font-nunito), "Nunito Sans", sans-serif;
+  padding: 0.25rem 0.4rem;
+  max-width: 9.5rem;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgb(20 48 22 / 12%);
 }
 
 .map-pin.is-active {
   background: var(--brand-lime-soft);
   border-color: var(--brand-lime-500);
+  outline: 2px solid var(--brand-lime-500);
 }
 
 .maplibregl-canvas {

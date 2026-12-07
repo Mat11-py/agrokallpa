@@ -1,4 +1,12 @@
-export type GridFieldName = "t_c" | "rh" | "wind_speed" | "u" | "v" | "tmin_night" | "dem_m";
+export type GridFieldName =
+  | "t_c"
+  | "t_ref27_c"
+  | "rh"
+  | "wind_speed"
+  | "u"
+  | "v"
+  | "tmin_night"
+  | "dem_m";
 
 export type GridMeta = {
   hours_utc: string[];
