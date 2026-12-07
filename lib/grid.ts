@@ -115,6 +115,7 @@ export function gridIndex(grid: DecodedGrid, lat: number, lon: number) {
 export function sampleBilinear(field: Float32Array, shape: number[], row: number, col: number, hour = 0) {
   const h = shape.length === 3 ? shape[1] : shape[0];
   const w = shape.length === 3 ? shape[2] : shape[1];
+  const hourI = Math.max(0, Math.min(shape.length === 3 ? shape[0] - 1 : 0, Math.floor(hour)));
   const r0 = Math.floor(row);
   const c0 = Math.floor(col);
   const r1 = Math.min(h - 1, r0 + 1);
@@ -122,7 +123,7 @@ export function sampleBilinear(field: Float32Array, shape: number[], row: number
   const fr = row - r0;
   const fc = col - c0;
   const at = (r: number, c: number) => {
-    if (shape.length === 3) return field[(hour * h + r) * w + c];
+    if (shape.length === 3) return field[(hourI * h + r) * w + c];
     return field[r * w + c];
   };
   const v00 = at(r0, c0);
@@ -130,4 +131,23 @@ export function sampleBilinear(field: Float32Array, shape: number[], row: number
   const v10 = at(r1, c0);
   const v11 = at(r1, c1);
   return v00 * (1 - fr) * (1 - fc) + v01 * (1 - fr) * fc + v10 * fr * (1 - fc) + v11 * fr * fc;
+}
+
+/** Interpola entre horas consecutivas (para reproducción suave). */
+export function sampleHourBlend(
+  field: Float32Array,
+  shape: number[],
+  row: number,
+  col: number,
+  hourF: number,
+) {
+  if (shape.length !== 3) return sampleBilinear(field, shape, row, col, 0);
+  const maxH = shape[0] - 1;
+  const h0 = Math.max(0, Math.min(maxH, Math.floor(hourF)));
+  const h1 = Math.min(maxH, h0 + 1);
+  const t = Math.min(1, Math.max(0, hourF - h0));
+  const a = sampleBilinear(field, shape, row, col, h0);
+  if (t < 1e-4 || h0 === h1) return a;
+  const b = sampleBilinear(field, shape, row, col, h1);
+  return a * (1 - t) + b * t;
 }
