@@ -331,7 +331,7 @@ export function AccountBoard() {
           <input
             className="mt-1 w-full rounded-xl border border-card-border bg-cream px-3 py-2 text-sm font-semibold"
             value={nickname}
-            placeholder="Don Mateo"
+            placeholder="Don Eladio"
             onChange={(e) => setNickname(e.target.value)}
           />
         </label>
