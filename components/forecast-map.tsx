@@ -150,6 +150,19 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         }
         if (!cancelled) {
           gridRef.current = decoded;
+          const hoursUtc = decoded.meta.hours_utc;
+          const nowMs = Date.now();
+          let best = 0;
+          let bestDist = Infinity;
+          hoursUtc.forEach((h, i) => {
+            const dist = Math.abs(new Date(isoFromStamp(h)).getTime() - nowMs);
+            if (dist < bestDist) {
+              bestDist = dist;
+              best = i;
+            }
+          });
+          hourFRef.current = best;
+          setHour(best);
           setGrid(decoded);
         }
       })
@@ -544,6 +557,20 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
   const dayMarks = hours
     .map((h, i) => ({ i, label: dayLabel(h) }))
     .filter((m, idx, arr) => idx === 0 || m.label !== arr[idx - 1].label);
+  const nowHourIdx = useMemo(() => {
+    if (!hours.length) return 0;
+    const nowMs = Date.now();
+    let best = 0;
+    let bestDist = Infinity;
+    hours.forEach((h, i) => {
+      const dist = Math.abs(new Date(isoFromStamp(h)).getTime() - nowMs);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    });
+    return best;
+  }, [hours]);
 
   function peruHourOf(stampUtc: string) {
     return Number(
@@ -654,15 +681,17 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         </button>
       </div>
 
-      <div className="absolute right-3 top-3 z-20 w-[7.5rem] rounded-xl bg-card/95 p-2.5 shadow-sm sm:w-36">
-        <p className="text-center text-xs font-extrabold text-ink">{MAP_UNIT[variable]}</p>
-        <div className="mt-1 flex items-stretch justify-center gap-2">
+      <div className="absolute right-3 top-3 z-20 rounded-xl bg-card/95 p-2.5 shadow-sm">
+        <p className="mb-1 text-center text-xs font-extrabold text-ink">
+          {compareOn ? "Antes y ahora" : MAP_LABEL[variable]} · {MAP_UNIT[variable]}
+        </p>
+        <div className="flex items-stretch gap-2">
           <div className="flex flex-col items-center gap-1">
             <span className="text-[11px] font-extrabold text-ink-soft">{MAP_LEGEND_ENDS[variable].top}</span>
             <div
               className="w-3.5 rounded-full"
               style={{
-                height: 200,
+                height: 240,
                 background: `linear-gradient(to top, ${legend
                   .map((v) => {
                     const [r, g, b] = colorFor(variable, v, range.min, range.max);
@@ -673,21 +702,37 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
             />
             <span className="text-[11px] font-extrabold text-ink-soft">{MAP_LEGEND_ENDS[variable].bottom}</span>
           </div>
-          <div className="flex flex-col justify-between py-5 text-xs font-extrabold tabular-nums text-ink" style={{ height: 200 + 24 }}>
+          <div className="flex flex-col justify-between py-6 text-xs font-extrabold tabular-nums text-ink" style={{ height: 240 + 28 }}>
             {[...legend].reverse().map((v) => (
               <span key={v}>{Math.round(v)}</span>
             ))}
           </div>
         </div>
-      </div>
-
-      <div className="pointer-events-none absolute bottom-24 left-3 z-20 max-w-[15.5rem] rounded-xl border border-white/70 bg-[#14301B]/92 px-3 py-2.5 text-white shadow-sm sm:bottom-28 sm:max-w-xs">
-        <p className="text-xs font-extrabold tracking-wide">
-          {compareOn ? "Antes y ahora" : MAP_LABEL[variable]}
-        </p>
-        <p className="mt-1 text-sm leading-snug text-white/90">
-          {compareOn ? MAP_BLURB.compare : MAP_BLURB[variable]}
-        </p>
+        <div className="mt-2 max-w-[11.5rem] border-t border-card-border pt-2">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-ink-soft">
+              <span
+                className="h-2.5 w-2.5 rounded-sm"
+                style={{
+                  background: `rgb(${colorFor(variable, range.max, range.min, range.max).join(",")})`,
+                }}
+              />
+              {MAP_LEGEND_ENDS[variable].top}
+            </span>
+            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-ink-soft">
+              <span
+                className="h-2.5 w-2.5 rounded-sm"
+                style={{
+                  background: `rgb(${colorFor(variable, range.min, range.min, range.max).join(",")})`,
+                }}
+              />
+              {MAP_LEGEND_ENDS[variable].bottom}
+            </span>
+          </div>
+          <p className="text-[11px] font-semibold leading-snug text-ink-soft">
+            {compareOn ? MAP_BLURB.compare : MAP_BLURB[variable]}
+          </p>
+        </div>
       </div>
 
       {compareOn ? (
@@ -806,6 +851,13 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
                   return <span key={h} className={`min-w-0 flex-1 ${night ? "bg-[#cfc8b8]/80" : "bg-transparent"}`} style={{ opacity: i === hour ? 1 : 0.85 }} />;
                 })}
               </span>
+              {hours.length > 1 ? (
+                <span
+                  className="pointer-events-none absolute top-1/2 z-[5] h-3 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-orange-500"
+                  style={{ left: `${(nowHourIdx / (hours.length - 1)) * 100}%` }}
+                  title="Hora actual"
+                />
+              ) : null}
               <input
                 type="range"
                 min={0}

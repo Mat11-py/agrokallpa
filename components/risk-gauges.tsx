@@ -22,6 +22,8 @@ type Zone = {
   left: number;
   width: number;
   className: string;
+  /** Color de acento de la burbuja (borde / flecha). */
+  accent: string;
 };
 
 function GaugeZones({
@@ -38,9 +40,10 @@ function GaugeZones({
   const tipId = useId();
   const [active, setActive] = useState<string | null>(null);
   const current = zones.find((z) => z.id === active) ?? null;
+  const tipCenter = current ? current.left + current.width / 2 : 50;
 
   return (
-    <div className="relative">
+    <div className="relative pb-1">
       <div
         className="relative h-5 overflow-visible rounded-full bg-[#ece6d8]"
         role="img"
@@ -53,7 +56,7 @@ function GaugeZones({
             type="button"
             className={`absolute inset-y-0 cursor-help border-0 p-0 transition-opacity duration-150 ${z.className} ${
               active && active !== z.id ? "opacity-55" : "opacity-100"
-            } ${active === z.id ? "ring-2 ring-inset ring-[#14301B]/35" : ""}`}
+            } ${active === z.id ? "ring-2 ring-inset ring-[#14301B]/30" : ""}`}
             style={{ left: `${z.left}%`, width: `${z.width}%` }}
             aria-describedby={active === z.id ? tipId : undefined}
             aria-label={z.label}
@@ -73,11 +76,22 @@ function GaugeZones({
         <div
           id={tipId}
           role="tooltip"
-          className="absolute left-0 right-0 top-[calc(100%+0.4rem)] z-20 rounded-xl bg-[#14301B] px-3 py-2 text-sm leading-snug text-white shadow-lg"
+          className="help-tip-bubble absolute top-[calc(100%+0.55rem)] z-20 w-max max-w-[min(260px,calc(100%-0.5rem))] -translate-x-1/2 rounded-xl border bg-[var(--brand-lime-soft)] px-3 py-2 text-sm leading-snug text-[var(--brand-green-900)] shadow-[var(--shadow-card)]"
+          style={{ left: `${tipCenter}%`, borderColor: current.accent }}
         >
-          <p className="font-extrabold">{current.label}</p>
-          <p className="mt-0.5 text-white/90">{current.detail}</p>
-          <span className="absolute -top-1.5 left-6 h-3 w-3 rotate-45 bg-[#14301B]" aria-hidden="true" />
+          <p className="font-extrabold" style={{ color: current.accent === "#F2B600" ? "#7a5a00" : current.accent }}>
+            {current.label}
+          </p>
+          <p className="mt-0.5 text-ink-soft">{current.detail}</p>
+          <span
+            className="absolute left-1/2 top-0 h-0 w-0 -translate-x-1/2 -translate-y-full border-x-[7px] border-b-[7px] border-x-transparent"
+            style={{ borderBottomColor: current.accent }}
+            aria-hidden="true"
+          />
+          <span
+            className="absolute left-1/2 top-0 h-0 w-0 -translate-x-1/2 -translate-y-[5px] border-x-[6px] border-b-[6px] border-x-transparent border-b-[var(--brand-lime-soft)]"
+            aria-hidden="true"
+          />
         </div>
       ) : null}
     </div>
@@ -113,6 +127,7 @@ export function FrostThermometer({
       left: 0,
       width: damagePct,
       className: "bg-semaforo-rojo/85",
+      accent: "#D93025",
     },
     {
       id: "atento",
@@ -121,6 +136,7 @@ export function FrostThermometer({
       left: damagePct,
       width: Math.max(0, watchPct - damagePct),
       className: "bg-semaforo-ambar/85",
+      accent: "#F2B600",
     },
     {
       id: "ok",
@@ -129,6 +145,7 @@ export function FrostThermometer({
       left: watchPct,
       width: Math.max(0, 100 - watchPct),
       className: "bg-semaforo-verde/75",
+      accent: "#1E8E3E",
     },
   ].filter((z) => z.width > 0.4);
 
@@ -186,6 +203,7 @@ export function FungusBar({
       left: 0,
       width: watchPct,
       className: "bg-semaforo-verde/75",
+      accent: "#1E8E3E",
     },
     {
       id: "atento",
@@ -194,6 +212,7 @@ export function FungusBar({
       left: watchPct,
       width: Math.max(0, dangerPct - watchPct),
       className: "bg-semaforo-ambar/85",
+      accent: "#F2B600",
     },
     {
       id: "peligro",
@@ -202,6 +221,7 @@ export function FungusBar({
       left: dangerPct,
       width: Math.max(0, 100 - dangerPct),
       className: "bg-semaforo-rojo/85",
+      accent: "#D93025",
     },
   ].filter((z) => z.width > 0.4);
 
