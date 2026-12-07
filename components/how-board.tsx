@@ -42,6 +42,93 @@ const STEPS = [
   { title: "Te avisamos", short: "Aviso" },
 ] as const;
 
+/** Ilustración: valle + ladera + nevado caen en un solo cuadro de ~27 km. */
+function GlobalCellAnim() {
+  return (
+    <div className="how-gfs mt-5 max-w-md" aria-hidden="true">
+      <svg viewBox="0 0 420 200" className="h-auto w-full" role="presentation">
+        <defs>
+          <linearGradient id="how-gfs-sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#DDF0FC" />
+            <stop offset="1" stopColor="#F7F3E8" />
+          </linearGradient>
+        </defs>
+        <rect width="420" height="200" rx="16" fill="url(#how-gfs-sky)" />
+
+        {/* Relieve: valle · ladera · nevado */}
+        <path d="M20 168 L90 168 L130 118 L180 148 L240 70 L300 128 L360 48 L400 168 Z" fill="#94B97F" />
+        <path d="M240 70 L228 92 L236 88 L242 98 L252 86 L262 94 Z" fill="#FFFFFF" opacity="0.95" />
+        <path d="M360 48 L348 72 L356 68 L362 78 L372 66 L382 74 Z" fill="#FFFFFF" opacity="0.95" />
+        <path d="M20 168 Q210 156 400 168 L400 188 L20 188 Z" fill="#5E9441" />
+
+        {/* Temps reales (aparecen y luego se atenúan) */}
+        <g className="how-gfs-real">
+          <g transform="translate(70 132)">
+            <rect x="-22" y="-14" width="44" height="22" rx="8" fill="#FFFFFF" stroke="#78C000" strokeWidth="1.5" />
+            <text textAnchor="middle" y="2" fontSize="12" fontWeight="800" fill="#00540C">
+              14 °C
+            </text>
+            <text textAnchor="middle" y="28" fontSize="10" fontWeight="700" fill="#5c6b5f">
+              Valle
+            </text>
+          </g>
+          <g transform="translate(200 108)">
+            <rect x="-22" y="-14" width="44" height="22" rx="8" fill="#FFFFFF" stroke="#F2B600" strokeWidth="1.5" />
+            <text textAnchor="middle" y="2" fontSize="12" fontWeight="800" fill="#7a5a00">
+              8 °C
+            </text>
+            <text textAnchor="middle" y="28" fontSize="10" fontWeight="700" fill="#5c6b5f">
+              Ladera
+            </text>
+          </g>
+          <g transform="translate(330 58)">
+            <rect x="-22" y="-14" width="44" height="22" rx="8" fill="#FFFFFF" stroke="#0078CC" strokeWidth="1.5" />
+            <text textAnchor="middle" y="2" fontSize="12" fontWeight="800" fill="#0078CC">
+              −2 °C
+            </text>
+            <text textAnchor="middle" y="28" fontSize="10" fontWeight="700" fill="#5c6b5f">
+              Nevado
+            </text>
+          </g>
+        </g>
+
+        {/* Cuadro GFS ~27 km */}
+        <g className="how-gfs-cell">
+          <rect
+            x="48"
+            y="28"
+            width="324"
+            height="148"
+            rx="10"
+            fill="#0078CC"
+            fillOpacity="0.12"
+            stroke="#0078CC"
+            strokeWidth="2.5"
+            strokeDasharray="8 6"
+          />
+          <text x="210" y="48" textAnchor="middle" fontSize="11" fontWeight="800" fill="#0078CC">
+            Un cuadro de ~27 km
+          </text>
+        </g>
+
+        {/* Promedio frío que “ve” el modelo mundial */}
+        <g className="how-gfs-avg">
+          <rect x="148" y="86" width="124" height="44" rx="12" fill="#14301B" />
+          <text x="210" y="104" textAnchor="middle" fontSize="11" fontWeight="700" fill="#EEF7DC">
+            El modelo ve solo
+          </text>
+          <text x="210" y="122" textAnchor="middle" fontSize="16" fontWeight="800" fill="#FFFFFF">
+            4 °C
+          </text>
+        </g>
+      </svg>
+      <p className="mt-2 text-sm font-semibold text-ink-soft">
+        Valle, ladera y nevado quedan en el mismo cuadro: el promedio sale más frío que el fondo del valle.
+      </p>
+    </div>
+  );
+}
+
 function pickHourIndex(grid: DecodedGrid) {
   const hours = grid.meta.hours_utc ?? [];
   let best = 0;
@@ -433,6 +520,7 @@ export function HowBoard() {
                   El pronóstico mundial promedia en cada cuadro alturas mucho mayores que el fondo del valle; por eso
                   marca más frío.
                 </p>
+                <GlobalCellAnim />
               </div>
               <DomainMap rasters={rasters} mode="global" split={1} district={district} />
             </>

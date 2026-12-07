@@ -650,6 +650,90 @@ button:disabled {
   }
 }
 
+/* Cómo funciona · paso 1: cuadro GFS que promedia valle/ladera/nevado */
+.how-gfs-real {
+  animation: how-gfs-real 7s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.how-gfs-cell {
+  animation: how-gfs-cell 7s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.how-gfs-avg {
+  animation: how-gfs-avg 7s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes how-gfs-real {
+  0%,
+  18% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  38%,
+  72% {
+    opacity: 0.2;
+    transform: scale(0.96);
+  }
+  88%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes how-gfs-cell {
+  0%,
+  12% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  28%,
+  78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  92%,
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes how-gfs-avg {
+  0%,
+  32% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  44%,
+  74% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  88%,
+  100% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .how-gfs-real,
+  .how-gfs-cell,
+  .how-gfs-avg {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .how-gfs-avg {
+    opacity: 0.95 !important;
+  }
+}
+
 .map-fullscreen {
   position: relative;
   height: calc(100dvh - var(--bottom-nav) - 3.5rem);
