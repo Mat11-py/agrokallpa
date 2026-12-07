@@ -102,7 +102,7 @@ export function HomeBoard() {
                 <dd className="text-base font-extrabold">{formatHourAmPm(details.s1.t_min_hour_pe)}</dd>
               </div>
             </dl>
-            <RiskMeter level={details.s1.level} label="Helada" />
+            <RiskMeter level={details.s1.level} label="Nivel de helada" />
           </div>
           <p className="mt-3 text-sm leading-relaxed text-ink-soft">{frostAdvice(details)}</p>
           {details.s1.clear_sky ? <p className="mt-2 text-sm font-bold">Cielo despejado: más chance de helada radiativa.</p> : null}
@@ -124,7 +124,7 @@ export function HomeBoard() {
           </div>
           <div className="mt-4 flex items-center justify-between gap-3">
             <p className="text-3xl font-extrabold">{details.s2.streak_hours} h</p>
-            <RiskMeter level={details.s2.level} label={details.s2.pathogen} />
+            <RiskMeter level={details.s2.level} label={`Nivel de ${details.s2.pathogen}`} />
           </div>
           <p className="mt-3 text-sm leading-relaxed text-ink-soft">{pathogenAdvice(details)}</p>
         </article>

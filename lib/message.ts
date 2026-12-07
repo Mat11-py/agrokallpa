@@ -21,6 +21,31 @@ function hourLabel(hhmm: string) {
   return `${h - 12} p. m.`;
 }
 
+/** Payload ya redondeado para Groq (evita "11.68°C"). */
+export function farmerAlertFacts(districtName: string, details: SemaforoDetails) {
+  const top = highestLevel(details.s1.level, details.s2.level);
+  const facts = {
+    distrito: districtName,
+    cultivo: details.crop_name,
+    nivel_mas_alto: top,
+    emoji: EMOJI[top],
+    minima_aire: `${fmt(details.s1.t_min_2m)} °C`,
+    hora_minima: hourLabel(details.s1.t_min_hour_pe),
+    hojas:
+      details.s1.t_canopy === null ? null : `${fmt(details.s1.t_canopy)} °C`,
+    viento: details.s1.wind_label.toLowerCase(),
+    patogeno: details.s2.pathogen,
+    horas_humedad: `${details.s2.streak_hours} horas`,
+    riesgo_hongo: S2_WORD[details.s2.level],
+    cielo_despejado: details.s1.clear_sky
+      ? "cielo despejado: más chance de helada radiativa"
+      : null,
+    lluvia: details.s2.rain_flag ? "posible lluvia en las próximas 24 horas" : null,
+    cierre: "Más info: agrokallpa.vercel.app",
+  };
+  return facts;
+}
+
 export function templateMessage(districtName: string, details: SemaforoDetails) {
   const top = highestLevel(details.s1.level, details.s2.level);
   const canopy =
@@ -36,30 +61,23 @@ export function templateMessage(districtName: string, details: SemaforoDetails) 
     `${details.s2.pathogen}: ${details.s2.streak_hours} h seguidas de humedad alta (${S2_WORD[details.s2.level]}).`,
   );
   if (details.s2.rain_flag) {
-    lines.push("Posible lluvia en 24 h: el producto de contacto se puede lavar.");
+    lines.push("Posible lluvia en las próximas 24 horas.");
   }
-  lines.push("Umbrales referenciales. Más info: agrokallpa.vercel.app");
+  lines.push("Más info: agrokallpa.vercel.app");
   return lines.join("\n");
 }
 
-function collectNumbers(value: unknown, out: number[]) {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    out.push(value);
-    return;
+function allowedRoundedNumbers(details: SemaforoDetails) {
+  const nums = [
+    Math.round(details.s1.t_min_2m),
+    details.s2.streak_hours,
+  ];
+  if (details.s1.t_canopy !== null) nums.push(Math.round(details.s1.t_canopy));
+  const hour = Number(details.s1.t_min_hour_pe.split(":")[0]);
+  if (Number.isFinite(hour)) {
+    nums.push(hour === 0 ? 12 : hour > 12 ? hour - 12 : hour);
   }
-  if (typeof value === "string") {
-    for (const match of value.matchAll(/-?\d+(?:[.,]\d+)?/g)) {
-      out.push(Number(match[0].replace(",", ".")));
-    }
-    return;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) collectNumbers(item, out);
-    return;
-  }
-  if (value && typeof value === "object") {
-    for (const item of Object.values(value)) collectNumbers(item, out);
-  }
+  return nums;
 }
 
 export function validateAlertText(text: string, details: SemaforoDetails, top: Level) {
@@ -68,14 +86,18 @@ export function validateAlertText(text: string, details: SemaforoDetails, top: L
   if (lines.length > 6) return false;
   if (!text.trim().startsWith(EMOJI[top])) return false;
   if (/fumig|dosis|producto/i.test(text)) return false;
-  const allowed: number[] = [];
-  collectNumbers(details, allowed);
+  if (/umbrales referenciales/i.test(text)) return false;
+  const allowed = allowedRoundedNumbers(details);
   const found = [...text.matchAll(/-?\d+(?:[.,]\d+)?/g)].map((m) => Number(m[0].replace(",", ".")));
-  return found.every((num) => allowed.some((ok) => Math.abs(ok - num) <= 0.05));
+  return found.every((num) => {
+    if (!Number.isInteger(num) && Math.abs(num - Math.round(num)) > 0.05) return false;
+    const rounded = Math.round(num);
+    return allowed.some((ok) => Math.abs(ok - rounded) <= 0);
+  });
 }
 
 export const GROQ_SYSTEM =
-  "Redacta en español llano una alerta de máximo 6 líneas para un productor. Usa SOLO las cifras del JSON, sin redondear distinto ni agregar números. No recomiendes productos, dosis ni fumigación. Empieza con el emoji del nivel más alto (🟢/🟡/🔴). Incluye la mínima esperada, la hora, la racha de humedad y, si existen, las etiquetas de cielo despejado y lluvia. Cierra con: 'Umbrales referenciales. Más info: agrokallpa.vercel.app'.";
+  "Redacta en español llano una alerta de máximo 6 líneas para un productor. Usa SOLO las cifras ya formateadas del JSON (como '12 °C' o '6 a. m.'), sin inventar ni cambiar números. No recomiendes productos, dosis ni fumigación. Empieza con el emoji del nivel más alto. Incluye la mínima, la hora, la racha de humedad y, si existen, las frases de cielo despejado y lluvia. Cierra solo con: 'Más info: agrokallpa.vercel.app'. No escribas 'Umbrales referenciales' ni 'Etiquetas:'.";
 
 export async function composeAlert(opts: {
   districtName: string;
@@ -103,11 +125,7 @@ export async function composeAlert(opts: {
           { role: "system", content: GROQ_SYSTEM },
           {
             role: "user",
-            content: JSON.stringify({
-              distrito: opts.districtName,
-              nivel_mas_alto: top,
-              ...opts.details,
-            }),
+            content: JSON.stringify(farmerAlertFacts(opts.districtName, opts.details)),
           },
         ],
       }),

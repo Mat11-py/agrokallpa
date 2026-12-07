@@ -2,56 +2,66 @@ export type MapVariable = "t_c" | "rh" | "wind_speed" | "tmin_night";
 
 type Stop = { t: number; rgb: [number, number, number] };
 
-/** Escalas fijas para las 72 h (documento de diseño). */
-const FIXED_RANGE: Record<MapVariable, { min: number; max: number; step: number }> = {
-  t_c: { min: -6, max: 28, step: 2 },
-  tmin_night: { min: -6, max: 14, step: 2 },
-  rh: { min: 20, max: 100, step: 10 },
-  wind_speed: { min: 0, max: 12, step: 2 },
+/** Escalas continuas fijas (estilo Ventusky). */
+const FIXED_RANGE: Record<MapVariable, { min: number; max: number }> = {
+  t_c: { min: -6, max: 30 },
+  tmin_night: { min: -6, max: 16 },
+  rh: { min: 20, max: 100 },
+  wind_speed: { min: 0, max: 12 },
 };
 
 const SCALES: Record<MapVariable, Stop[]> = {
   t_c: [
     { t: 0, rgb: [33, 102, 172] },
-    { t: 0.25, rgb: [67, 180, 170] },
-    { t: 0.5, rgb: [247, 220, 90] },
-    { t: 0.75, rgb: [245, 140, 40] },
-    { t: 1, rgb: [178, 24, 43] },
+    { t: 0.2, rgb: [67, 180, 120] },
+    { t: 0.4, rgb: [247, 220, 90] },
+    { t: 0.6, rgb: [245, 140, 40] },
+    { t: 0.8, rgb: [200, 40, 50] },
+    { t: 1, rgb: [120, 30, 140] },
   ],
   tmin_night: [
-    { t: 0, rgb: [88, 28, 135] },
-    { t: 0.33, rgb: [33, 102, 172] },
-    { t: 0.66, rgb: [125, 200, 230] },
-    { t: 1, rgb: [250, 250, 250] },
+    { t: 0, rgb: [33, 102, 172] },
+    { t: 0.2, rgb: [67, 180, 120] },
+    { t: 0.4, rgb: [247, 220, 90] },
+    { t: 0.6, rgb: [245, 140, 40] },
+    { t: 0.8, rgb: [200, 40, 50] },
+    { t: 1, rgb: [120, 30, 140] },
   ],
   rh: [
-    { t: 0, rgb: [246, 232, 195] },
-    { t: 0.5, rgb: [120, 198, 230] },
-    { t: 1, rgb: [8, 81, 156] },
+    { t: 0, rgb: [246, 220, 150] },
+    { t: 0.25, rgb: [120, 190, 100] },
+    { t: 0.5, rgb: [100, 190, 220] },
+    { t: 0.75, rgb: [40, 100, 190] },
+    { t: 1, rgb: [100, 40, 140] },
   ],
   wind_speed: [
-    { t: 0, rgb: [180, 230, 160] },
-    { t: 0.5, rgb: [60, 150, 140] },
-    { t: 1, rgb: [118, 42, 131] },
+    { t: 0, rgb: [60, 120, 200] },
+    { t: 0.33, rgb: [80, 180, 120] },
+    { t: 0.66, rgb: [240, 200, 60] },
+    { t: 1, rgb: [200, 40, 40] },
   ],
 };
 
 export const MAP_LABEL: Record<MapVariable, string> = {
-  t_c: "Temperatura (°C)",
-  rh: "Humedad (%)",
-  wind_speed: "Viento (m/s)",
-  tmin_night: "Mínima nocturna (°C)",
+  t_c: "Temperatura",
+  rh: "Humedad",
+  wind_speed: "Viento",
+  tmin_night: "Mínima noche",
 };
 
-export function scaleRange(variable: MapVariable, _values?: Float32Array) {
-  const fixed = FIXED_RANGE[variable];
-  return { min: fixed.min, max: fixed.max, step: fixed.step };
+export const MAP_UNIT: Record<MapVariable, string> = {
+  t_c: "°C",
+  rh: "%",
+  wind_speed: "m/s",
+  tmin_night: "°C",
+};
+
+export function scaleRange(variable: MapVariable) {
+  return FIXED_RANGE[variable];
 }
 
 export function colorFor(variable: MapVariable, value: number, min: number, max: number): [number, number, number] {
-  const step = FIXED_RANGE[variable].step;
-  const snapped = Math.round(value / step) * step;
-  const t = Math.min(1, Math.max(0, (snapped - min) / (max - min || 1)));
+  const t = Math.min(1, Math.max(0, (value - min) / (max - min || 1)));
   const stops = SCALES[variable];
   let i = 1;
   while (i < stops.length - 1 && t > stops[i].t) i += 1;
@@ -65,8 +75,10 @@ export function colorFor(variable: MapVariable, value: number, min: number, max:
   ];
 }
 
-export function legendStops(variable: MapVariable) {
-  return SCALES[variable];
+export function legendValues(variable: MapVariable) {
+  const { min, max } = FIXED_RANGE[variable];
+  const n = 9;
+  return Array.from({ length: n }, (_, i) => min + ((max - min) * i) / (n - 1));
 }
 
 export function formatMapValue(variable: MapVariable, value: number) {

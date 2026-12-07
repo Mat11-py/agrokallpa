@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CordilleraBg } from "@/components/cordillera-bg";
+import { FarmOption } from "@/components/farm-option";
 import { useFarm } from "@/components/farm-provider";
 import { CROPS, type CropId } from "@/lib/crops";
 import { DISTRICTS } from "@/lib/districts";
@@ -31,41 +32,40 @@ export function Onboarding() {
         {step === 1 ? (
           <div className="relative mt-6 grid grid-cols-2 gap-3">
             {DISTRICTS.map((item) => (
-              <button
+              <FarmOption
                 key={item.id}
-                type="button"
-                aria-pressed={item.id === districtId}
-                className={`card p-3 text-left transition-colors duration-150 ${
-                  item.id === districtId ? "border-brand-lime-500 bg-brand-lime-soft" : ""
-                }`}
-                onClick={() => setDistrictId(item.id)}
+                selected={item.id === districtId}
+                onSelect={() => setDistrictId(item.id)}
+                className="p-3"
               >
-                <span className="block text-base font-extrabold">{item.name}</span>
+                <span className="block pr-5 text-base font-extrabold">{item.name}</span>
                 <span className="mt-1 block text-sm text-ink-soft">{item.elevationM} m</span>
-              </button>
+              </FarmOption>
             ))}
           </div>
         ) : (
           <div className="relative mt-6 grid gap-3">
             {CROPS.map((item) => (
-              <button
+              <FarmOption
                 key={item.id}
-                type="button"
-                aria-pressed={item.id === cropId}
-                className={`card p-4 text-left transition-colors duration-150 ${
-                  item.id === cropId ? "border-brand-lime-500 bg-brand-lime-soft" : ""
-                }`}
-                onClick={() => setCropId(item.id)}
+                selected={item.id === cropId}
+                onSelect={() => setCropId(item.id)}
+                className="p-4"
               >
-                <span className="block text-lg font-extrabold">{item.name}</span>
-              </button>
+                <span className="block pr-5 text-lg font-extrabold">{item.name}</span>
+                <span className="mt-1 block text-sm font-semibold text-ink-soft">{item.watches}</span>
+              </FarmOption>
             ))}
           </div>
         )}
 
         <div className="relative mt-auto flex gap-3 pt-8">
           {step === 2 ? (
-            <button type="button" className="rounded-xl border border-card-border px-4 py-3 text-sm font-extrabold" onClick={() => setStep(1)}>
+            <button
+              type="button"
+              className="rounded-xl border border-card-border px-4 py-3 text-sm font-extrabold transition-colors duration-150 hover:bg-brand-lime-soft"
+              onClick={() => setStep(1)}
+            >
               Atrás
             </button>
           ) : null}

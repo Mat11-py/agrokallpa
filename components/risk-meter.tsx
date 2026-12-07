@@ -8,10 +8,10 @@ const OFFSET: Record<Level, number> = {
   rojo: 8,
 };
 
-export function RiskMeter({ level, label }: { level: Level; label: string }) {
+export function RiskMeter({ level, label }: { level: Level; label?: string }) {
   const color = level === "verde" ? "#1E8E3E" : level === "amarillo" ? "#F2B600" : "#D93025";
   return (
-    <div className="flex flex-col items-center">
+    <div className="flex flex-col items-center" aria-label={label}>
       <svg viewBox="0 0 120 70" className="h-16 w-28" aria-hidden="true">
         <path d="M10 60 A50 50 0 0 1 110 60" fill="none" stroke="#ECE6D8" strokeWidth="10" strokeLinecap="round" />
         <path
@@ -25,7 +25,6 @@ export function RiskMeter({ level, label }: { level: Level; label: string }) {
           strokeDashoffset={OFFSET[level]}
         />
       </svg>
-      <p className="text-xs font-extrabold text-ink-soft">{label}</p>
     </div>
   );
 }

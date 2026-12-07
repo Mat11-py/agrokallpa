@@ -5,12 +5,31 @@ export type Crop = {
   name: string;
   pathogen: string;
   usesCanopy: boolean;
+  watches: string;
 };
 
 export const CROPS: Crop[] = [
-  { id: "papa", name: "Papa comercial", pathogen: "Rancha", usesCanopy: true },
-  { id: "flores", name: "Flores de corte", pathogen: "Moho gris", usesCanopy: true },
-  { id: "palta", name: "Palta Hass de altura", pathogen: "Antracnosis", usesCanopy: false },
+  {
+    id: "papa",
+    name: "Papa comercial",
+    pathogen: "Rancha",
+    usesCanopy: true,
+    watches: "Helada y rancha",
+  },
+  {
+    id: "flores",
+    name: "Flores de corte",
+    pathogen: "Moho gris",
+    usesCanopy: true,
+    watches: "Helada y moho gris",
+  },
+  {
+    id: "palta",
+    name: "Palta Hass de altura",
+    pathogen: "Antracnosis",
+    usesCanopy: false,
+    watches: "Helada y antracnosis",
+  },
 ];
 
 export const CROP_IDS = new Set(CROPS.map((c) => c.id));

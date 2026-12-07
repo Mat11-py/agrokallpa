@@ -35,3 +35,25 @@ def test_smooth_keeps_real_cold_front():
     pred[:, 0, 0, 1] = np.array([290.0, 287.0, 284.0, 281.0, 279.0], dtype=np.float32)
     fixed = smooth_hour_spikes(pred, times, channel=1, min_jump_k=3.0)
     assert float(fixed[2, 0, 0, 1]) == 284.0
+
+
+def test_smooth_humidity_spike():
+    times = np.array(
+        ["2026120722", "2026120723", "2026120800", "2026120801", "2026120802"],
+        dtype=str,
+    )
+    pred = np.zeros((len(times), 1, 1, 4), dtype=np.float32)
+    pred[:, 0, 0, 0] = np.array([55.0, 58.0, 90.0, 60.0, 62.0], dtype=np.float32)
+    fixed = smooth_hour_spikes(pred, times, channel=0, min_jump_k=12.0)
+    assert abs(float(fixed[2, 0, 0, 0]) - 59.0) < 0.2
+
+
+def test_smooth_wind_component_spike():
+    times = np.array(
+        ["2026120722", "2026120723", "2026120800", "2026120801", "2026120802"],
+        dtype=str,
+    )
+    pred = np.zeros((len(times), 1, 1, 4), dtype=np.float32)
+    pred[:, 0, 0, 2] = np.array([1.0, 1.2, 8.0, 1.4, 1.5], dtype=np.float32)
+    fixed = smooth_hour_spikes(pred, times, channel=2, min_jump_k=3.0)
+    assert abs(float(fixed[2, 0, 0, 2]) - 1.3) < 0.2

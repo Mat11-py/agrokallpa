@@ -1,15 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Map, MapMouseEvent, Marker, NavigationControl, setWorkerUrl } from "maplibre-gl";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { GeoJSONSource, Map, MapMouseEvent, NavigationControl, setWorkerUrl, type ImageSource } from "maplibre-gl";
 
 setWorkerUrl("/maplibre-gl-worker.mjs");
 import "maplibre-gl/dist/maplibre-gl.css";
 import { DISTRICTS } from "@/lib/districts";
-import { decodeGrid, gridIndex, sampleBilinear, sampleHourBlend, type DecodedGrid } from "@/lib/grid";
-import { buildContours, contourLevels, legendBands } from "@/lib/map-contours";
-import { colorFor, formatMapValue, MAP_LABEL, scaleRange, type MapVariable } from "@/lib/map-colors";
-import { formatHourPe } from "@/lib/time";
+import { decodeGrid, gridIndex, sampleHourBlend, type DecodedGrid } from "@/lib/grid";
+import {
+  colorFor,
+  formatMapValue,
+  legendValues,
+  MAP_LABEL,
+  MAP_UNIT,
+  scaleRange,
+  type MapVariable,
+} from "@/lib/map-colors";
+import { gridCorners, renderGridRaster } from "@/lib/map-raster";
+import { formatHourAmPm } from "@/lib/format";
 import { gridPublicUrl } from "@/lib/supabase/public";
 
 type Props = {
@@ -26,10 +34,16 @@ type PointInfo = {
   tmin: string;
   elev: string;
   nearest: string;
+  series: { h: string; v: number }[];
 };
 
-const VARS: MapVariable[] = ["t_c", "rh", "wind_speed", "tmin_night"];
-const PARTICLE_COUNT = 2200;
+const VARS: { id: MapVariable; short: string }[] = [
+  { id: "t_c", short: "Temp." },
+  { id: "tmin_night", short: "Mín." },
+  { id: "rh", short: "Hum." },
+  { id: "wind_speed", short: "Viento" },
+];
+const PARTICLE_COUNT = 2400;
 const HOUR_MS = 450;
 
 type Particle = { x: number; y: number; life: number };
@@ -39,79 +53,62 @@ function isoFromStamp(stamp: string) {
 }
 
 function dayLabel(stamp: string) {
-  const d = new Date(isoFromStamp(stamp));
-  const pe = new Date(d.getTime() - 5 * 3600_000);
-  const today = new Date();
-  const todayPe = new Date(today.getTime() - 5 * 3600_000);
-  const startToday = Date.UTC(todayPe.getUTCFullYear(), todayPe.getUTCMonth(), todayPe.getUTCDate());
-  const startDay = Date.UTC(pe.getUTCFullYear(), pe.getUTCMonth(), pe.getUTCDate());
-  const diff = Math.round((startDay - startToday) / 86400_000);
-  if (diff === 0) return "Hoy";
-  if (diff === 1) return "Mañana";
-  if (diff === 2) return "Pasado";
-  return pe.toLocaleDateString("es-PE", { weekday: "short", timeZone: "UTC" });
-}
-
-function coarseSample(field: Float32Array, shape: number[], row: number, col: number, hour: number, block = 9) {
-  const h = shape.length === 3 ? shape[1] : shape[0];
-  const w = shape.length === 3 ? shape[2] : shape[1];
-  const br = Math.min(h - 1, Math.max(0, Math.floor(row / block) * block + Math.floor(block / 2)));
-  const bc = Math.min(w - 1, Math.max(0, Math.floor(col / block) * block + Math.floor(block / 2)));
-  return sampleBilinear(field, shape, br, bc, hour);
+  const key = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit" }).format(
+    new Date(isoFromStamp(stamp)),
+  );
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit" }).format(
+    new Date(),
+  );
+  const tmr = new Date();
+  tmr.setDate(tmr.getDate() + 1);
+  const tmrKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit" }).format(tmr);
+  const after = new Date();
+  after.setDate(after.getDate() + 2);
+  const afterKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit" }).format(after);
+  if (key === today) return "Hoy";
+  if (key === tmrKey) return "Mañana";
+  if (key === afterKey) return "Pasado";
+  return new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", weekday: "short" }).format(new Date(isoFromStamp(stamp)));
 }
 
 function windDeg(u: number, v: number) {
   return (((Math.atan2(-u, -v) * 180) / Math.PI) + 360) % 360;
 }
 
-function readPoint(current: DecodedGrid, lat: number, lng: number, hourNow: number): PointInfo | null {
-  const t = current.fields.t_c;
-  const rh = current.fields.rh;
-  const wind = current.fields.wind_speed;
-  const tmin = current.fields.tmin_night;
-  const dem = current.fields.dem_m;
-  const u = current.fields.u;
-  const v = current.fields.v;
-  if (!t || !rh || !wind || !tmin) return null;
-  const idx = gridIndex(current, lat, lng);
-  const elev = dem ? sampleBilinear(dem, current.meta.fields.dem_m.shape, idx.row, idx.col) : null;
-  const uu = u ? sampleHourBlend(u, current.meta.fields.u.shape, idx.row, idx.col, hourNow) : 0;
-  const vv = v ? sampleHourBlend(v, current.meta.fields.v.shape, idx.row, idx.col, hourNow) : 0;
-  const nearest = DISTRICTS.reduce(
-    (best, d) => {
-      const dist = (d.lat - lat) ** 2 + (d.lon - lng) ** 2;
-      return dist < best.dist ? { dist, d } : best;
-    },
-    { dist: Infinity, d: DISTRICTS[0] },
-  ).d;
-  const stamp = current.meta.hours_utc[Math.min(current.meta.hours_utc.length - 1, Math.floor(hourNow))];
+function townsGeoJson(grid: DecodedGrid | null, variable: MapVariable, hourF: number, selected: string) {
   return {
-    time: formatHourPe(isoFromStamp(stamp)),
-    t: formatMapValue("t_c", sampleHourBlend(t, current.meta.fields.t_c.shape, idx.row, idx.col, hourNow)),
-    rh: formatMapValue("rh", sampleHourBlend(rh, current.meta.fields.rh.shape, idx.row, idx.col, hourNow)),
-    wind: formatMapValue(
-      "wind_speed",
-      sampleHourBlend(wind, current.meta.fields.wind_speed.shape, idx.row, idx.col, hourNow),
-    ),
-    windDeg: windDeg(uu, vv),
-    tmin: formatMapValue("tmin_night", sampleBilinear(tmin, current.meta.fields.tmin_night.shape, idx.row, idx.col)),
-    elev: elev === null ? "sin dato" : `${Math.round(elev)} m`,
-    nearest: nearest.name,
+    type: "FeatureCollection" as const,
+    features: DISTRICTS.map((d) => {
+      let valueLabel = d.name;
+      if (grid?.fields[variable] && grid.meta.fields[variable]) {
+        const idx = gridIndex(grid, d.lat, d.lon);
+        const v = sampleHourBlend(grid.fields[variable]!, grid.meta.fields[variable].shape, idx.row, idx.col, hourF);
+        valueLabel = `${d.name} · ${formatMapValue(variable, v)}`;
+      }
+      return {
+        type: "Feature" as const,
+        properties: {
+          id: d.id,
+          name: d.name,
+          label: valueLabel,
+          active: d.id === selected ? 1 : 0,
+        },
+        geometry: { type: "Point" as const, coordinates: [d.lon, d.lat] },
+      };
+    }),
   };
 }
 
 export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const windRef = useRef<HTMLCanvasElement>(null);
   const gridRef = useRef<DecodedGrid | null>(null);
   const particlesRef = useRef<Particle[]>([]);
-  const rafRef = useRef<number>(0);
-  const compareRef = useRef(0.5);
-  const compareOnRef = useRef(false);
+  const rafRef = useRef(0);
   const hourFRef = useRef(0);
-  const fadeTimer = useRef<number>(0);
+  const variableRef = useRef<MapVariable>("t_c");
+  const compareRef = useRef({ on: false, split: 0.5 });
   const [grid, setGrid] = useState<DecodedGrid | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [variable, setVariable] = useState<MapVariable>("t_c");
@@ -121,10 +118,10 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
   const [hover, setHover] = useState<{ x: number; y: number; text: string } | null>(null);
   const [compareOn, setCompareOn] = useState(false);
   const [compareSplit, setCompareSplit] = useState(0.5);
-  const [highlightBand, setHighlightBand] = useState<{ lo: number; hi: number } | null>(null);
-  const [fadeOn, setFadeOn] = useState(false);
-  const highlightRef = useRef<{ lo: number; hi: number } | null>(null);
-  highlightRef.current = highlightBand;
+
+  variableRef.current = variable;
+  compareRef.current = { on: compareOn, split: compareSplit };
+  if (!playing) hourFRef.current = hour;
 
   useEffect(() => {
     const url = gridPublicUrl();
@@ -145,13 +142,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
           if (demRes.ok) {
             const dem = (await demRes.json()) as { values: number[] };
             decoded.fields.dem_m = Float32Array.from(dem.values);
-            decoded.meta.fields.dem_m = {
-              scale: 1,
-              offset: 0,
-              shape: [70, 35],
-              byte_offset: 0,
-              byte_length: 0,
-            };
+            decoded.meta.fields.dem_m = { scale: 1, offset: 0, shape: [70, 35], byte_offset: 0, byte_length: 0 };
           }
         }
         if (!cancelled) {
@@ -160,12 +151,47 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         }
       })
       .catch(() => {
-        if (!cancelled) setError("No se pudo cargar el mapa del modelo. La consulta de arriba sigue disponible.");
+        if (!cancelled) setError("No se pudo cargar el mapa del modelo.");
       });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  function updateRaster() {
+    const map = mapRef.current;
+    const current = gridRef.current;
+    if (!map || !current || !map.isStyleLoaded()) return;
+    const dataUrl = renderGridRaster(current, variableRef.current, hourFRef.current, {
+      useRefLeft: compareRef.current.on,
+      compareSplit: compareRef.current.split,
+    });
+    if (!dataUrl) return;
+    const corners = gridCorners(current);
+    const src = map.getSource("ak-data") as ImageSource | undefined;
+    if (src) {
+      src.updateImage({ url: dataUrl, coordinates: corners });
+    } else {
+      map.addSource("ak-data", { type: "image", url: dataUrl, coordinates: corners });
+      map.addLayer(
+        {
+          id: "ak-data-layer",
+          type: "raster",
+          source: "ak-data",
+          paint: { "raster-opacity": 1, "raster-resampling": "linear", "raster-fade-duration": 0 },
+        },
+        map.getLayer("hillshade") ? "hillshade" : undefined,
+      );
+    }
+  }
+
+  function updateTowns() {
+    const map = mapRef.current;
+    if (!map?.getSource("ak-towns")) return;
+    (map.getSource("ak-towns") as GeoJSONSource).setData(
+      townsGeoJson(gridRef.current, variableRef.current, hourFRef.current, selectedDistrict),
+    );
+  }
 
   useEffect(() => {
     if (!hostRef.current || mapRef.current) return;
@@ -173,7 +199,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       container: hostRef.current,
       style: "https://tiles.openfreemap.org/styles/positron",
       center: [-77.57, -9.33],
-      zoom: 8.1,
+      zoom: 8.2,
       maxZoom: 11,
       maxBounds: [
         [-78.08, -10.31],
@@ -183,30 +209,28 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
     });
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
     mapRef.current = map;
-    const draw = () => paint();
+
     map.on("load", () => {
-      if (!map.getSource("terrain-dem")) {
-        map.addSource("terrain-dem", {
-          type: "raster-dem",
-          tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
-          encoding: "terrarium",
-          tileSize: 256,
-          maxzoom: 15,
-        });
-        map.addLayer({
-          id: "hillshade",
-          type: "hillshade",
-          source: "terrain-dem",
-          paint: {
-            "hillshade-exaggeration": 0.4,
-            "hillshade-shadow-color": "#14301B",
-            "hillshade-highlight-color": "#FBF8F1",
-            "hillshade-accent-color": "#5B6B5E",
-          },
-        });
-      }
-      const style = map.getStyle();
-      style?.layers?.forEach((layer) => {
+      map.addSource("terrain-dem", {
+        type: "raster-dem",
+        tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+        encoding: "terrarium",
+        tileSize: 256,
+        maxzoom: 15,
+      });
+      map.addLayer({
+        id: "hillshade",
+        type: "hillshade",
+        source: "terrain-dem",
+        paint: {
+          "hillshade-exaggeration": 0.3,
+          "hillshade-shadow-color": "#14301B",
+          "hillshade-highlight-color": "#ffffff",
+          "hillshade-accent-color": "#5B6B5E",
+        },
+      });
+
+      map.getStyle().layers?.forEach((layer) => {
         const id = layer.id.toLowerCase();
         if (layer.type === "symbol") {
           try {
@@ -215,69 +239,125 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
             /* ignore */
           }
         }
-        if (layer.type === "line" && (id.includes("boundary") || id.includes("admin") || id.includes("border"))) {
+        if (layer.type === "line" && (id.includes("boundary") || id.includes("admin"))) {
           try {
             map.setPaintProperty(layer.id, "line-color", "#FFFFFF");
+            map.setPaintProperty(layer.id, "line-width", 0.8);
+            map.setPaintProperty(layer.id, "line-opacity", 0.6);
+          } catch {
+            /* ignore */
+          }
+        }
+        if (layer.type === "line" && (id.includes("water") || id.includes("river"))) {
+          try {
+            map.setPaintProperty(layer.id, "line-color", "#B8D9F0");
             map.setPaintProperty(layer.id, "line-width", 1);
             map.setPaintProperty(layer.id, "line-opacity", 0.85);
           } catch {
             /* ignore */
           }
         }
-        if (layer.type === "line" && (id.includes("water") || id.includes("river") || id.includes("stream"))) {
-          try {
-            map.setPaintProperty(layer.id, "line-color", "#E8F4FC");
-            map.setPaintProperty(layer.id, "line-width", 1.2);
-            map.setPaintProperty(layer.id, "line-opacity", 0.9);
-          } catch {
-            /* ignore */
-          }
-        }
       });
+
       if (!map.getSource("ak-boundaries")) {
         map.addSource("ak-boundaries", { type: "geojson", data: "/map-boundaries.geojson" });
-        map.addLayer({
-          id: "ak-boundaries-halo",
-          type: "line",
-          source: "ak-boundaries",
-          paint: { "line-color": "#14301B", "line-width": 3, "line-opacity": 0.35 },
-        });
         map.addLayer({
           id: "ak-boundaries-line",
           type: "line",
           source: "ak-boundaries",
           paint: {
-            "line-color": ["match", ["get", "kind"], "river", "#E3F1FC", "#FFFFFF"],
-            "line-width": ["match", ["get", "kind"], "river", 2, "province", 1, 1.2],
-            "line-opacity": 0.95,
+            "line-color": ["match", ["get", "kind"], "river", "#B8D9F0", "#FFFFFF"],
+            "line-width": ["match", ["get", "kind"], "river", 1.2, 0.8],
+            "line-opacity": 0.65,
           },
         });
       }
-      draw();
+
+      map.addSource("ak-towns", { type: "geojson", data: townsGeoJson(null, "t_c", 0, selectedDistrict) });
+      map.addLayer({
+        id: "ak-towns-dot",
+        type: "circle",
+        source: "ak-towns",
+        paint: {
+          "circle-radius": ["case", ["==", ["get", "active"], 1], 5, 4],
+          "circle-color": ["case", ["==", ["get", "active"], 1], "#78C000", "#1B1B1B"],
+          "circle-stroke-width": 1.5,
+          "circle-stroke-color": "#FFFFFF",
+        },
+      });
+      map.addLayer({
+        id: "ak-towns-label",
+        type: "symbol",
+        source: "ak-towns",
+        layout: {
+          "text-field": ["get", "label"],
+          "text-font": ["Noto Sans Regular"],
+          "text-size": ["case", ["==", ["get", "active"], 1], 13, 11],
+          "text-offset": [0, 1.2],
+          "text-anchor": "top",
+          "text-allow-overlap": false,
+        },
+        paint: {
+          "text-color": "#1B1B1B",
+          "text-halo-color": "#FFFFFF",
+          "text-halo-width": 1.5,
+        },
+      });
+
+      updateRaster();
+      updateTowns();
     });
-    map.on("move", draw);
-    map.on("resize", draw);
+
     map.on("click", (event: MapMouseEvent) => {
       const current = gridRef.current;
       if (!current) return;
-      const { lat, lng } = event.lngLat;
-      const b = current.meta.bounds;
-      if (lat < b.lat_min || lat > b.lat_max || lng < b.lon_min || lng > b.lon_max) {
-        setSheet({
-          time: "—",
-          t: "—",
-          rh: "—",
-          wind: "—",
-          windDeg: 0,
-          tmin: "—",
-          elev: "—",
-          nearest: "Fuera del dominio",
-        });
+      const features = map.queryRenderedFeatures(event.point, { layers: ["ak-towns-dot", "ak-towns-label"] });
+      if (features[0]?.properties?.id) {
+        onSelectDistrict(String(features[0].properties.id));
         return;
       }
-      const info = readPoint(current, lat, lng, hourFRef.current);
-      if (info) setSheet(info);
+      const { lat, lng } = event.lngLat;
+      const b = current.meta.bounds;
+      if (lat < b.lat_min || lat > b.lat_max || lng < b.lon_min || lng > b.lon_max) return;
+      const idx = gridIndex(current, lat, lng);
+      const hourNow = hourFRef.current;
+      const t = current.fields.t_c!;
+      const rh = current.fields.rh!;
+      const wind = current.fields.wind_speed!;
+      const tmin = current.fields.tmin_night!;
+      const dem = current.fields.dem_m;
+      const u = current.fields.u;
+      const v = current.fields.v;
+      const uu = u ? sampleHourBlend(u, current.meta.fields.u.shape, idx.row, idx.col, hourNow) : 0;
+      const vv = v ? sampleHourBlend(v, current.meta.fields.v.shape, idx.row, idx.col, hourNow) : 0;
+      const nearest = DISTRICTS.reduce(
+        (best, d) => {
+          const dist = (d.lat - lat) ** 2 + (d.lon - lng) ** 2;
+          return dist < best.dist ? { dist, d } : best;
+        },
+        { dist: Infinity, d: DISTRICTS[0] },
+      ).d;
+      const field = current.fields[variableRef.current]!;
+      const spec = current.meta.fields[variableRef.current];
+      const series = current.meta.hours_utc.slice(0, 24).map((stamp, i) => ({
+        h: formatHourAmPm(isoFromStamp(stamp)),
+        v: sampleHourBlend(field, spec.shape, idx.row, idx.col, variableRef.current === "tmin_night" ? 0 : i),
+      }));
+      const elev = dem ? sampleHourBlend(dem, current.meta.fields.dem_m.shape, idx.row, idx.col, 0) : null;
+      const stamp = current.meta.hours_utc[Math.floor(hourNow)] ?? current.meta.hours_utc[0];
+      setSheet({
+        time: formatHourAmPm(isoFromStamp(stamp)),
+        t: formatMapValue("t_c", sampleHourBlend(t, current.meta.fields.t_c.shape, idx.row, idx.col, hourNow)),
+        rh: formatMapValue("rh", sampleHourBlend(rh, current.meta.fields.rh.shape, idx.row, idx.col, hourNow)),
+        wind: formatMapValue("wind_speed", sampleHourBlend(wind, current.meta.fields.wind_speed.shape, idx.row, idx.col, hourNow)),
+        windDeg: windDeg(uu, vv),
+        tmin: formatMapValue("tmin_night", sampleHourBlend(tmin, current.meta.fields.tmin_night.shape, idx.row, idx.col, 0)),
+        elev: elev === null ? "sin dato" : `${Math.round(elev)} m`,
+        nearest: nearest.name,
+        series,
+      });
     });
+
     map.on("mousemove", (event: MapMouseEvent) => {
       if (window.matchMedia("(pointer: coarse)").matches) {
         setHover(null);
@@ -291,235 +371,39 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         setHover(null);
         return;
       }
-      const fieldName = variableRef.current;
-      const field = current.fields[fieldName];
-      const spec = current.meta.fields[fieldName];
+      const field = current.fields[variableRef.current];
+      const spec = current.meta.fields[variableRef.current];
       if (!field || !spec) return;
       const idx = gridIndex(current, lat, lng);
-      const hourNow = fieldName === "tmin_night" ? 0 : hourFRef.current;
-      const value = sampleHourBlend(field, spec.shape, idx.row, idx.col, hourNow);
-      const point = map.project(event.lngLat);
-      setHover({ x: point.x, y: point.y, text: formatMapValue(fieldName, value) });
+      const value = sampleHourBlend(field, spec.shape, idx.row, idx.col, variableRef.current === "tmin_night" ? 0 : hourFRef.current);
+      const p = map.project(event.lngLat);
+      setHover({ x: p.x, y: p.y, text: formatMapValue(variableRef.current, value) });
     });
     map.on("mouseout", () => setHover(null));
-    for (const district of DISTRICTS) {
-      const el = document.createElement("button");
-      el.type = "button";
-      el.className = "map-pin";
-      el.dataset.district = district.id;
-      el.textContent = district.name;
-      el.setAttribute("aria-label", `Elegir ${district.name}`);
-      el.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        onSelectDistrict(district.id);
-      });
-      new Marker({ element: el, anchor: "bottom" }).setLngLat([district.lon, district.lat]).addTo(map);
-    }
+
     return () => {
       cancelAnimationFrame(rafRef.current);
-      window.clearTimeout(fadeTimer.current);
       map.remove();
       mapRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const hourRef = useRef(hour);
-  const variableRef = useRef(variable);
-  hourRef.current = hour;
-  hourFRef.current = playing ? hourFRef.current : hour;
-  variableRef.current = variable;
-  compareRef.current = compareSplit;
-  compareOnRef.current = compareOn;
+  useEffect(() => {
+    updateRaster();
+    updateTowns();
+  }, [grid, hour, variable, compareOn, compareSplit, selectedDistrict]);
 
-  function paint() {
+  useEffect(() => {
     const map = mapRef.current;
-    const canvas = canvasRef.current;
-    const current = gridRef.current;
-    if (!map || !canvas || !current) return;
-    const fieldName = variableRef.current;
-    const field = current.fields[fieldName];
-    const spec = current.meta.fields[fieldName];
-    if (!field || !spec) return;
-    const host = map.getCanvas();
-    const cssW = host.clientWidth;
-    const cssH = host.clientHeight;
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    canvas.style.width = `${cssW}px`;
-    canvas.style.height = `${cssH}px`;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, cssW, cssH);
-    const { min, max } = scaleRange(fieldName, field);
-    const image = ctx.createImageData(canvas.width, canvas.height);
-    const b = current.meta.bounds;
-    const step = 2;
-    const hourNow = fieldName === "tmin_night" ? 0 : hourFRef.current;
-    const dem = current.fields.dem_m;
-    const demShape = current.meta.fields.dem_m?.shape;
-    const refField = current.fields.t_ref27_c;
-    const refSpec = current.meta.fields.t_ref27_c;
-    const splitX = compareOnRef.current ? cssW * compareRef.current : cssW;
-    for (let y = 0; y < cssH; y += step) {
-      for (let x = 0; x < cssW; x += step) {
-        const lngLat = map.unproject([x, y]);
-        const outside =
-          lngLat.lat < b.lat_min || lngLat.lat > b.lat_max || lngLat.lng < b.lon_min || lngLat.lng > b.lon_max;
-        let r = 251;
-        let g = 248;
-        let bl = 241;
-        let a = outside ? 210 : 0;
-        if (!outside) {
-          const idx = gridIndex(current, lngLat.lat, lngLat.lng);
-          let value: number;
-          const useGlobal = compareOnRef.current && x < splitX && fieldName === "t_c";
-          if (useGlobal) {
-            value =
-              refField && refSpec
-                ? sampleHourBlend(refField, refSpec.shape, idx.row, idx.col, hourNow)
-                : coarseSample(field, spec.shape, idx.row, idx.col, Math.floor(hourNow));
-          } else {
-            value = sampleHourBlend(field, spec.shape, idx.row, idx.col, hourNow);
-          }
-          [r, g, bl] = colorFor(fieldName, value, min, max);
-          if (dem && demShape) {
-            const e0 = sampleBilinear(dem, demShape, idx.row, idx.col);
-            const eE = sampleBilinear(dem, demShape, idx.row, Math.min(demShape[1] - 1, idx.col + 1));
-            const eN = sampleBilinear(dem, demShape, Math.min(demShape[0] - 1, idx.row + 1), idx.col);
-            const shade = 1 - Math.max(-0.25, Math.min(0.25, (eE - e0 + (e0 - eN)) * 0.0015));
-            r = Math.round(r * shade);
-            g = Math.round(g * shade);
-            bl = Math.round(bl * shade);
-          }
-          if (
-            fieldName === "tmin_night" &&
-            value < 0 &&
-            (Math.floor(x / step) + Math.floor(y / step)) % 2 === 0
-          ) {
-            r = Math.round(r * 0.75 + 255 * 0.25);
-            g = Math.round(g * 0.75 + 255 * 0.25);
-            bl = Math.round(bl * 0.75 + 255 * 0.25);
-          }
-          const band = highlightRef.current;
-          a = band && (value < band.lo || value >= band.hi) ? 45 : 178;
-        }
-        for (let dy = 0; dy < step; dy++) {
-          for (let dx = 0; dx < step; dx++) {
-            const px = Math.round((x + dx) * dpr);
-            const py = Math.round((y + dy) * dpr);
-            if (px >= canvas.width || py >= canvas.height) continue;
-            const o = (py * canvas.width + px) * 4;
-            image.data[o] = r;
-            image.data[o + 1] = g;
-            image.data[o + 2] = bl;
-            image.data[o + 3] = a;
-          }
-        }
-      }
-    }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.putImageData(image, 0, 0);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (compareOnRef.current && fieldName === "t_c") {
-      ctx.strokeStyle = "#143016";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(splitX, 0);
-      ctx.lineTo(splitX, cssH);
-      ctx.stroke();
-      ctx.fillStyle = "rgba(20,48,22,0.75)";
-      ctx.font = "700 12px Nunito Sans, sans-serif";
-      ctx.fillText("Global ~27 km", 8, 18);
-      ctx.fillText("AgroKallpa 3 km", Math.min(cssW - 110, splitX + 8), 18);
-    }
-
-    if (!compareOnRef.current) {
-      const levels = contourLevels(fieldName);
-      const segs = buildContours(field, spec.shape, Math.floor(hourNow), levels);
-      const lats = current.meta.wrf_lats;
-      const lons = current.meta.wrf_lons;
-      const labeled = new Set<number>();
-      for (const seg of segs) {
-        const latA = lats[0] + (seg.a[0] / (lats.length - 1)) * (lats[lats.length - 1] - lats[0]);
-        const lonA = lons[0] + (seg.a[1] / (lons.length - 1)) * (lons[lons.length - 1] - lons[0]);
-        const latB = lats[0] + (seg.b[0] / (lats.length - 1)) * (lats[lats.length - 1] - lats[0]);
-        const lonB = lons[0] + (seg.b[1] / (lons.length - 1)) * (lons[lons.length - 1] - lons[0]);
-        const pA = map.project([lonA, latA]);
-        const pB = map.project([lonB, latB]);
-        ctx.strokeStyle = seg.level === 0 ? "rgba(20,48,22,0.85)" : "rgba(251,248,241,0.55)";
-        ctx.lineWidth = seg.level === 0 ? 2.2 : 1;
-        ctx.beginPath();
-        ctx.moveTo(pA.x, pA.y);
-        ctx.lineTo(pB.x, pB.y);
-        ctx.stroke();
-        const labelKey = Math.round(seg.a[0] * 3 + seg.a[1] * 5 + seg.level * 11);
-        if (!labeled.has(seg.level) && labelKey % 23 === 0) {
-          labeled.add(seg.level);
-          const midX = (pA.x + pB.x) / 2;
-          const midY = (pA.y + pB.y) / 2;
-          if (midX > 8 && midY > 8 && midX < cssW - 8 && midY < cssH - 8) {
-            ctx.fillStyle = "rgba(20,48,22,0.8)";
-            ctx.font = "700 10px Nunito Sans, sans-serif";
-            const text =
-              fieldName === "rh" ? `${seg.level}%` : fieldName === "wind_speed" ? `${seg.level}` : `${seg.level}°`;
-            ctx.fillText(text, midX + 2, midY - 2);
-          }
-        }
-      }
-    }
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduceMotion && current.fields.u && current.fields.v) {
-      ctx.strokeStyle = "#143016";
-      ctx.lineWidth = 1.2;
-      const u = current.fields.u;
-      const v = current.fields.v;
-      const uShape = current.meta.fields.u.shape;
-      for (let row = 2; row < current.meta.wrf_lats.length; row += 6) {
-        for (let col = 2; col < current.meta.wrf_lons.length; col += 4) {
-          const lat = current.meta.wrf_lats[row];
-          const lon = current.meta.wrf_lons[col];
-          const p = map.project([lon, lat]);
-          const uu = sampleHourBlend(u, uShape, row, col, hourFRef.current);
-          const vv = sampleHourBlend(v, current.meta.fields.v.shape, row, col, hourFRef.current);
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(p.x + uu * 8, p.y - vv * 8);
-          ctx.stroke();
-        }
-      }
-    }
-  }
-
-  function refreshPins() {
-    const map = mapRef.current;
-    const current = gridRef.current;
     if (!map) return;
-    const fieldName = variableRef.current;
-    const field = current?.fields[fieldName];
-    const spec = current?.meta.fields[fieldName];
-    const hourNow = fieldName === "tmin_night" ? 0 : hourFRef.current;
-    map.getContainer().querySelectorAll<HTMLButtonElement>(".map-pin").forEach((el) => {
-      const id = el.dataset.district ?? "";
-      const district = DISTRICTS.find((d) => d.id === id);
-      el.classList.toggle("is-active", id === selectedDistrict);
-      if (!district || !current || !field || !spec) {
-        el.textContent = district?.name ?? id;
-        el.setAttribute("aria-label", `Elegir ${district?.name ?? id}`);
-        return;
-      }
-      const idx = gridIndex(current, district.lat, district.lon);
-      const value = sampleHourBlend(field, spec.shape, idx.row, idx.col, hourNow);
-      const label = `${district.name} ${formatMapValue(fieldName, value)}`;
-      el.textContent = label;
-      el.setAttribute("aria-label", `Elegir ${label}`);
-    });
-  }
+    const active = DISTRICTS.find((d) => d.id === selectedDistrict);
+    if (active) map.easeTo({ center: [active.lon, active.lat], duration: 450 });
+    updateTowns();
+  }, [selectedDistrict]);
 
   function ensureParticles(w: number, h: number) {
-    if (particlesRef.current.length === PARTICLE_COUNT) return;
+    if (particlesRef.current.length) return;
     particlesRef.current = Array.from({ length: PARTICLE_COUNT }, () => ({
       x: Math.random() * w,
       y: Math.random() * h,
@@ -536,8 +420,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       return;
     }
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const ctx = canvas.getContext("2d");
-      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
       rafRef.current = requestAnimationFrame(tickWind);
       return;
     }
@@ -560,41 +443,34 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalCompositeOperation = "destination-out";
-    ctx.fillStyle = "rgba(0,0,0,0.12)";
+    ctx.fillStyle = "rgba(0,0,0,0.14)";
     ctx.fillRect(0, 0, cssW, cssH);
     ctx.globalCompositeOperation = "source-over";
+    const dense = variableRef.current === "wind_speed";
+    const alpha = dense ? 0.55 : 0.35;
+    const b = current.meta.bounds;
     const u = current.fields.u!;
     const v = current.fields.v!;
-    const uShape = current.meta.fields.u.shape;
-    const vShape = current.meta.fields.v.shape;
-    const b = current.meta.bounds;
-    const hourNow = hourFRef.current;
-    const fieldName = variableRef.current;
-    const alpha = fieldName === "wind_speed" ? 0.85 : 0.28;
-    const { min, max } = scaleRange("wind_speed");
     for (const p of particlesRef.current) {
+      if (!dense && Math.random() > 0.55) continue;
       const lngLat = map.unproject([p.x, p.y]);
-      if (
-        lngLat.lat < b.lat_min ||
-        lngLat.lat > b.lat_max ||
-        lngLat.lng < b.lon_min ||
-        lngLat.lng > b.lon_max
-      ) {
+      if (lngLat.lat < b.lat_min || lngLat.lat > b.lat_max || lngLat.lng < b.lon_min || lngLat.lng > b.lon_max) {
         p.x = Math.random() * cssW;
         p.y = Math.random() * cssH;
-        p.life = 0;
         continue;
       }
       const idx = gridIndex(current, lngLat.lat, lngLat.lng);
-      const uu = sampleHourBlend(u, uShape, idx.row, idx.col, hourNow);
-      const vv = sampleHourBlend(v, vShape, idx.row, idx.col, hourNow);
-      const speed = Math.hypot(uu, vv);
-      const [cr, cg, cb] = colorFor("wind_speed", speed, min, max);
-      ctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha})`;
-      ctx.fillRect(p.x, p.y, 1.6, 1.6);
-      p.x += uu * 1.8;
-      p.y -= vv * 1.8;
-      p.life += 0.01 + speed * 0.01;
+      const uu = sampleHourBlend(u, current.meta.fields.u.shape, idx.row, idx.col, hourFRef.current);
+      const vv = sampleHourBlend(v, current.meta.fields.v.shape, idx.row, idx.col, hourFRef.current);
+      ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      p.x += uu * 1.6;
+      p.y -= vv * 1.6;
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      p.life += 0.02;
       if (p.life > 1 || p.x < 0 || p.y < 0 || p.x > cssW || p.y > cssH) {
         p.x = Math.random() * cssW;
         p.y = Math.random() * cssH;
@@ -604,40 +480,10 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
     rafRef.current = requestAnimationFrame(tickWind);
   }
 
-  function goToHour(next: number) {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    hourFRef.current = next;
-    setHour(next);
-    if (reduce) {
-      paint();
-      refreshPins();
-      return;
-    }
-    setFadeOn(true);
-    window.clearTimeout(fadeTimer.current);
-    fadeTimer.current = window.setTimeout(() => {
-      paint();
-      refreshPins();
-      setFadeOn(false);
-    }, 150);
-  }
-
-  useEffect(() => {
-    paint();
-    refreshPins();
-  }, [grid, variable, selectedDistrict, compareOn, compareSplit, highlightBand]);
-
   useEffect(() => {
     rafRef.current = requestAnimationFrame(tickWind);
     return () => cancelAnimationFrame(rafRef.current);
   }, []);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const active = DISTRICTS.find((d) => d.id === selectedDistrict);
-    if (active) map.easeTo({ center: [active.lon, active.lat], duration: 450 });
-  }, [selectedDistrict]);
 
   useEffect(() => {
     if (!playing || !grid) return;
@@ -646,273 +492,214 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       return;
     }
     let last = performance.now();
+    let lastPaint = 0;
     let raf = 0;
     const step = (now: number) => {
-      const dt = now - last;
+      hourFRef.current += (now - last) / HOUR_MS;
       last = now;
-      hourFRef.current += dt / HOUR_MS;
       const n = grid.meta.hours_utc.length;
       if (hourFRef.current >= n) hourFRef.current -= n;
       const discrete = Math.floor(hourFRef.current) % n;
-      if (discrete !== hourRef.current) {
-        hourRef.current = discrete;
-        setHour(discrete);
-        setFadeOn(true);
-        window.clearTimeout(fadeTimer.current);
-        fadeTimer.current = window.setTimeout(() => setFadeOn(false), 280);
-      }
-      if (Math.floor(now / 120) !== Math.floor((now - dt) / 120)) {
-        paint();
-        refreshPins();
+      if (discrete !== hour) setHour(discrete);
+      if (now - lastPaint > 160) {
+        lastPaint = now;
+        updateRaster();
+        updateTowns();
       }
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(fadeTimer.current);
-    };
-  }, [playing, grid]);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, grid, hour]);
 
   const hours = grid?.meta.hours_utc ?? [];
   const stamp = hours[hour];
-  const range = grid?.fields[variable] ? scaleRange(variable, grid.fields[variable]!) : null;
-  const bands = legendBands(variable);
+  const range = scaleRange(variable);
+  const legend = useMemo(() => legendValues(variable), [variable]);
   const dayMarks = hours
     .map((h, i) => ({ i, label: dayLabel(h) }))
     .filter((m, idx, arr) => idx === 0 || m.label !== arr[idx - 1].label);
-  const nightSlots = hours.map((h) => {
-    const peHour = (Number(h.slice(8, 10)) - 5 + 24) % 24;
-    return peHour >= 18 || peHour < 6;
-  });
 
   return (
-    <div>
-      <div className="flex flex-wrap gap-2">
+    <div className="map-fullscreen relative overflow-hidden bg-[#d8d8d8]">
+      <div ref={hostRef} className="absolute inset-0" />
+      <canvas ref={windRef} className="pointer-events-none absolute inset-0 z-[1]" />
+
+      {hover ? (
+        <div
+          className="pointer-events-none absolute z-20 rounded-md bg-[#1B1B1B]/90 px-2 py-1 text-xs font-extrabold text-white"
+          style={{ left: hover.x + 12, top: hover.y + 12 }}
+        >
+          {hover.text}
+        </div>
+      ) : null}
+
+      <div className="absolute left-3 top-3 z-20 flex flex-col gap-1.5">
         {VARS.map((item) => (
           <button
-            key={item}
+            key={item.id}
             type="button"
-            className={`rounded-xl border px-2 py-1.5 text-xs font-extrabold transition-colors duration-150 sm:text-sm ${
-              item === variable
-                ? "border-brand-lime-500 bg-brand-lime-soft text-brand-green-900"
-                : "border-card-border bg-card text-ink"
+            aria-pressed={variable === item.id && !compareOn}
+            className={`rounded-full border px-3 py-2 text-left text-xs font-extrabold shadow-sm transition-colors duration-150 ${
+              variable === item.id && !compareOn
+                ? "border-brand-green-900 bg-brand-lime-soft text-brand-green-900"
+                : "border-white/80 bg-card/95 text-ink"
             }`}
-            aria-pressed={item === variable}
             onClick={() => {
-              setVariable(item);
-              setHighlightBand(null);
+              setCompareOn(false);
+              setVariable(item.id);
             }}
           >
-            {MAP_LABEL[item]}
+            {MAP_LABEL[item.id]}
           </button>
         ))}
         <button
           type="button"
-          className={`rounded-xl border px-2 py-1.5 text-xs font-extrabold sm:text-sm ${
-            compareOn ? "border-brand-lime-500 bg-brand-lime-soft text-brand-green-900" : "border-card-border bg-card"
-          }`}
           aria-pressed={compareOn}
+          className={`rounded-full border px-3 py-2 text-xs font-extrabold shadow-sm ${
+            compareOn ? "border-brand-green-900 bg-brand-lime-soft text-brand-green-900" : "border-white/80 bg-card/95"
+          }`}
           onClick={() => {
-            setCompareOn((v) => !v);
+            setCompareOn(true);
             setVariable("t_c");
           }}
         >
-          Comparar global
-        </button>
-      </div>
-      <div className="relative mt-3 min-h-72 overflow-hidden rounded-2xl bg-cream">
-        <div ref={hostRef} className="h-[70vh] min-h-[420px] w-full" />
-        <canvas
-          ref={canvasRef}
-          className={`pointer-events-none absolute inset-0 transition-opacity duration-300 ${fadeOn ? "opacity-40" : "opacity-100"}`}
-        />
-        <canvas ref={windRef} className="pointer-events-none absolute inset-0" />
-        {hover ? (
-          <div
-            className="pointer-events-none absolute z-20 rounded-md bg-brand-green-900 px-2 py-1 text-xs font-extrabold text-white shadow-sm"
-            style={{ left: hover.x + 12, top: hover.y + 12 }}
-          >
-            {hover.text}
-          </div>
-        ) : null}
-        {compareOn ? (
-          <label className="absolute bottom-3 left-3 right-3 z-10 flex flex-col gap-1 rounded-xl bg-card/90 px-3 py-2 text-xs font-bold shadow-sm">
-            Arrastra el corte · izquierda global · derecha AgroKallpa
-            <input
-              type="range"
-              min={0.15}
-              max={0.85}
-              step={0.01}
-              value={compareSplit}
-              onChange={(e) => setCompareSplit(Number(e.target.value))}
-              aria-label="Corte del comparador"
-            />
-          </label>
-        ) : null}
-        {sheet ? (
-          <div
-            className="absolute inset-x-0 bottom-0 z-30 rounded-t-2xl border border-card-border bg-card p-4 shadow-[0_-8px_24px_rgb(20_48_22_/12%)] sm:inset-x-auto sm:bottom-3 sm:left-3 sm:max-w-sm sm:rounded-2xl"
-            role="dialog"
-            aria-label="Detalle del punto"
-          >
-            <div className="mb-2 flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-ink-soft">{sheet.time}</p>
-                <p className="text-lg font-extrabold text-brand-green-900">{sheet.nearest}</p>
-              </div>
-              <button
-                type="button"
-                className="rounded-lg border border-card-border px-2 py-1 text-xs font-extrabold"
-                onClick={() => setSheet(null)}
-              >
-                Cerrar
-              </button>
-            </div>
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-              <div>
-                <dt className="text-xs font-semibold text-ink-soft">Temperatura</dt>
-                <dd className="font-extrabold">{sheet.t}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold text-ink-soft">Humedad</dt>
-                <dd className="font-extrabold">{sheet.rh}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold text-ink-soft">Viento</dt>
-                <dd className="flex items-center gap-2 font-extrabold">
-                  {sheet.wind}
-                  <span
-                    aria-hidden
-                    className="inline-block text-brand-green-900"
-                    style={{ transform: `rotate(${sheet.windDeg}deg)` }}
-                  >
-                    ↑
-                  </span>
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold text-ink-soft">Mínima noche</dt>
-                <dd className="font-extrabold">{sheet.tmin}</dd>
-              </div>
-              <div className="col-span-2">
-                <dt className="text-xs font-semibold text-ink-soft">Altitud</dt>
-                <dd className="font-extrabold">{sheet.elev}</dd>
-              </div>
-            </dl>
-          </div>
-        ) : null}
-        {!grid && !error ? <div className="skeleton absolute inset-0" aria-label="Cargando mapa" /> : null}
-      </div>
-      {error ? <p className="mt-2 text-sm font-bold">{error}</p> : null}
-      {range ? (
-        <div className="mt-2">
-          <p className="mb-1 text-xs font-semibold text-ink-soft">{MAP_LABEL[variable]} · toca una banda</p>
-          <div className="flex h-3 w-full overflow-hidden rounded-md border border-card-border" role="list">
-            {bands.map((band) => {
-              const [cr, cg, cb] = colorFor(variable, band.mid, range.min, range.max);
-              const active = highlightBand?.lo === band.lo;
-              return (
-                <button
-                  key={`${band.lo}-${band.hi}`}
-                  type="button"
-                  role="listitem"
-                  title={`${Math.round(band.lo)} a ${Math.round(band.hi)}`}
-                  aria-pressed={active}
-                  className={`min-w-0 flex-1 transition-opacity duration-150 ${active ? "opacity-100 ring-2 ring-inset ring-brand-green-900" : "opacity-90 hover:opacity-100"}`}
-                  style={{ background: `rgb(${cr},${cg},${cb})` }}
-                  onMouseEnter={() => setHighlightBand(band)}
-                  onMouseLeave={() => setHighlightBand(null)}
-                  onFocus={() => setHighlightBand(band)}
-                  onBlur={() => setHighlightBand(null)}
-                  onClick={() => setHighlightBand((cur) => (cur?.lo === band.lo ? null : band))}
-                />
-              );
-            })}
-          </div>
-          <p className="mt-1 flex justify-between text-xs font-semibold text-ink-soft">
-            <span>{Math.round(range.min)}</span>
-            <span>
-              {highlightBand
-                ? `${Math.round(highlightBand.lo)} – ${Math.round(highlightBand.hi)}`
-                : MAP_LABEL[variable]}
-            </span>
-            <span>{Math.round(range.max)}</span>
-          </p>
-        </div>
-      ) : null}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold"
-          onClick={() => goToHour(Math.max(0, hour - 1))}
-        >
-          Hora anterior
+          Comparar
         </button>
         <button
           type="button"
-          className="rounded-xl bg-brand-green-900 px-3 py-2 text-sm font-extrabold text-white"
-          onClick={() => setPlaying((v) => !v)}
-        >
-          {playing ? "Pausar" : "Reproducir 72 h"}
-        </button>
-        <button
-          type="button"
-          className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold"
-          onClick={() => goToHour(hours.length ? Math.min(hours.length - 1, hour + 1) : hour)}
-        >
-          Hora siguiente
-        </button>
-        <button
-          type="button"
-          className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
+          className="rounded-full border border-white/80 bg-card/95 px-3 py-2 text-xs font-extrabold shadow-sm"
           onClick={() => {
             const active = DISTRICTS.find((d) => d.id === selectedDistrict);
             if (active && mapRef.current) mapRef.current.easeTo({ center: [active.lon, active.lat], zoom: 9.2, duration: 500 });
           }}
         >
-          Centrar en mi chacra
+          Ir a mi chacra
         </button>
       </div>
-      <div className="mt-2">
-        <div className="mb-1 flex justify-between text-[11px] font-extrabold text-ink-soft">
+
+      <div className="absolute right-3 top-3 z-20 w-14 rounded-xl bg-card/95 p-2 shadow-sm">
+        <p className="text-center text-[10px] font-extrabold text-ink-soft">{MAP_UNIT[variable]}</p>
+        <div
+          className="mx-auto mt-1 h-40 w-3 rounded-full"
+          style={{
+            background: `linear-gradient(to top, ${legend
+              .map((v) => {
+                const [r, g, b] = colorFor(variable, v, range.min, range.max);
+                return `rgb(${r},${g},${b})`;
+              })
+              .join(",")})`,
+          }}
+        />
+        <div className="mt-1 flex flex-col justify-between gap-0.5 text-[9px] font-bold text-ink-soft">
+          <span>{Math.round(range.max)}</span>
+          <span>{Math.round((range.min + range.max) / 2)}</span>
+          <span>{Math.round(range.min)}</span>
+        </div>
+      </div>
+
+      {compareOn ? (
+        <label className="absolute bottom-24 left-3 right-3 z-20 mx-auto max-w-md rounded-xl bg-card/95 px-3 py-2 text-xs font-bold shadow-sm">
+          Corte global ↔ AgroKallpa
+          <input
+            type="range"
+            min={0.15}
+            max={0.85}
+            step={0.01}
+            value={compareSplit}
+            onChange={(e) => setCompareSplit(Number(e.target.value))}
+            className="mt-1 w-full"
+            aria-label="Corte del comparador"
+          />
+        </label>
+      ) : null}
+
+      {sheet ? (
+        <div className="absolute inset-x-0 bottom-20 z-30 mx-auto max-w-md rounded-t-2xl border border-card-border bg-card p-4 shadow-lg sm:bottom-24 sm:rounded-2xl" role="dialog">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-ink-soft">{sheet.time}</p>
+              <p className="text-lg font-extrabold">{sheet.nearest}</p>
+            </div>
+            <button type="button" className="rounded-lg border border-card-border px-2 py-1 text-xs font-extrabold" onClick={() => setSheet(null)}>
+              Cerrar
+            </button>
+          </div>
+          <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
+            <div>
+              <dt className="text-xs text-ink-soft">Temperatura</dt>
+              <dd className="font-extrabold">{sheet.t}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-ink-soft">Humedad</dt>
+              <dd className="font-extrabold">{sheet.rh}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-ink-soft">Viento</dt>
+              <dd className="font-extrabold">
+                {sheet.wind} <span style={{ display: "inline-block", transform: `rotate(${sheet.windDeg}deg)` }}>↑</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-ink-soft">Mínima / altitud</dt>
+              <dd className="font-extrabold">
+                {sheet.tmin} · {sheet.elev}
+              </dd>
+            </div>
+          </dl>
+          <div className="mt-3 flex h-12 items-end gap-px">
+            {sheet.series.map((pt, i) => {
+              const { min, max } = scaleRange(variable);
+              const h = Math.max(4, ((pt.v - min) / (max - min || 1)) * 44);
+              const [r, g, b] = colorFor(variable, pt.v, min, max);
+              return <span key={`${pt.h}-${i}`} title={`${pt.h}: ${formatMapValue(variable, pt.v)}`} className="min-w-0 flex-1 rounded-t-sm" style={{ height: h, background: `rgb(${r},${g},${b})` }} />;
+            })}
+          </div>
+          <p className="mt-1 text-[10px] font-semibold text-ink-soft">24 h · {MAP_LABEL[variable]}</p>
+        </div>
+      ) : null}
+
+      <div className="absolute inset-x-0 bottom-0 z-20 border-t border-card-border bg-card/95 px-3 py-2 backdrop-blur-sm">
+        <div className="mb-1 flex items-center justify-between gap-2 text-[11px] font-extrabold text-ink-soft">
           {dayMarks.map((m) => (
-            <button key={m.i} type="button" className="hover:text-brand-green-900" onClick={() => goToHour(m.i)}>
+            <button key={m.i} type="button" className="hover:text-brand-green-900" onClick={() => setHour(m.i)}>
               {m.label}
             </button>
           ))}
         </div>
-        {hours.length ? (
-          <div className="mb-1 flex h-2 overflow-hidden rounded-full border border-card-border" aria-hidden>
-            {nightSlots.map((isNight, i) => (
-              <span
-                key={hours[i]}
-                className={`min-w-0 flex-1 ${isNight ? "bg-brand-green-900/25" : "bg-brand-lime-soft"} ${
-                  i === hour ? "outline outline-2 outline-brand-lime-500" : ""
-                }`}
-              />
-            ))}
-          </div>
-        ) : null}
-        <label className="flex flex-col gap-1 text-xs font-bold">
-          {stamp ? `${formatHourPe(isoFromStamp(stamp))}` : "Hora"}
-          <input
-            type="range"
-            min={0}
-            max={Math.max(0, hours.length - 1)}
-            value={hour}
-            onChange={(e) => {
-              setPlaying(false);
-              goToHour(Number(e.target.value));
-            }}
-            aria-label="Hora del mapa"
-          />
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="rounded-lg border border-card-border px-2 py-1.5 text-xs font-extrabold" onClick={() => setHour((h) => Math.max(0, h - 1))}>
+            ‹
+          </button>
+          <button type="button" className="rounded-lg bg-brand-green-900 px-3 py-1.5 text-xs font-extrabold text-white" onClick={() => setPlaying((v) => !v)}>
+            {playing ? "Pausar" : "Reproducir"}
+          </button>
+          <button
+            type="button"
+            className="rounded-lg border border-card-border px-2 py-1.5 text-xs font-extrabold"
+            onClick={() => setHour((h) => (hours.length ? Math.min(hours.length - 1, h + 1) : h))}
+          >
+            ›
+          </button>
+          <label className="flex min-w-0 flex-1 flex-col text-[11px] font-bold">
+            {stamp ? formatHourAmPm(isoFromStamp(stamp)) : "Hora"}
+            <input
+              type="range"
+              min={0}
+              max={Math.max(0, hours.length - 1)}
+              value={hour}
+              onChange={(e) => {
+                setPlaying(false);
+                setHour(Number(e.target.value));
+              }}
+              aria-label="Hora del mapa"
+            />
+          </label>
+        </div>
       </div>
-      <p className="mt-2 text-xs text-ink-soft">
-        Distrito activo: {DISTRICTS.find((d) => d.id === selectedDistrict)?.name}. Toca el mapa para ver el detalle del
-        punto.
-      </p>
+
+      {!grid && !error ? <div className="skeleton absolute inset-0 z-10" aria-label="Cargando mapa" /> : null}
+      {error ? <p className="absolute left-3 top-1/2 z-20 rounded-xl bg-card px-3 py-2 text-sm font-bold shadow">{error}</p> : null}
     </div>
   );
 }

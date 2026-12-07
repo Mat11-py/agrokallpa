@@ -55,7 +55,10 @@ export function HowBoard() {
       ) : null}
 
       <section className="card mt-6 p-5">
-        <h2 className="text-lg font-extrabold">¿Qué tan confiable es?</h2>
+        <p className="mt-4 text-sm leading-relaxed text-ink-soft">
+          Se corrige un salto artificial a las 7 p. m. (00 UTC) que aparece en temperatura, humedad y viento.
+        </p>
+        <h2 className="mt-6 text-lg font-extrabold">¿Qué tan confiable es?</h2>
         <p className="mt-2 max-w-[70ch] text-sm leading-relaxed text-ink-soft">
           En validación, el error típico de temperatura del modelo es cerca de 1 °C, frente a cerca de 2 °C de la
           referencia climatológica. El viento sigue siendo lo más difícil (±1,6 m/s). Por eso no recomendamos ventanas

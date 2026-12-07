@@ -19,12 +19,13 @@ EMOJI = {"verde": "🟢", "amarillo": "🟡", "rojo": "🔴"}
 S2_WORD = {"verde": "bajo", "amarillo": "vigilancia", "rojo": "riesgo alto"}
 GROQ_SYSTEM = (
     "Redacta en español llano una alerta de máximo 6 líneas para un productor. "
-    "Usa SOLO las cifras del JSON, sin redondear distinto ni agregar números. "
+    "Usa SOLO las cifras ya formateadas del JSON (como '12 °C' o '6 a. m.'), sin inventar números. "
     "No recomiendes productos, dosis ni fumigación. "
     "Empieza con el emoji del nivel más alto (🟢/🟡/🔴). "
-    "Incluye la mínima esperada, la hora, la racha de humedad y, si existen, "
-    "las etiquetas de cielo despejado y lluvia. "
-    "Cierra con: 'Umbrales referenciales. Más info: agrokallpa.vercel.app'."
+    "Incluye la mínima, la hora, la racha de humedad y, si existen, "
+    "las frases de cielo despejado y lluvia. "
+    "Cierra solo con: 'Más info: agrokallpa.vercel.app'. "
+    "No escribas 'Umbrales referenciales' ni 'Etiquetas:'."
 )
 NUMBER_RE = re.compile(r"-?\d+(?:[.,]\d+)?")
 
@@ -53,8 +54,8 @@ def template_message(district_name: str, details: dict[str, Any]) -> str:
         lines.append("Cielo despejado: más chance de helada radiativa.")
     lines.append(f"{s2['pathogen']}: {s2['streak_hours']} h seguidas de humedad alta ({S2_WORD[s2['level']]}).")
     if s2.get("rain_flag"):
-        lines.append("Posible lluvia en 24 h: el producto de contacto se puede lavar.")
-    lines.append("Umbrales referenciales. Más info: agrokallpa.vercel.app")
+        lines.append("Posible lluvia en las próximas 24 horas.")
+    lines.append("Más info: agrokallpa.vercel.app")
     return "\n".join(lines)
 
 

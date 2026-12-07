@@ -305,3 +305,87 @@ textarea {
     display: none;
   }
 }
+
+.farm-option {
+  border: 1.5px solid var(--card-border);
+  background: var(--card);
+  border-radius: var(--radius-card);
+  box-shadow: 0 1px 2px rgb(20 48 27 / 0.05);
+  padding: 0.75rem;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.farm-option:hover {
+  border-color: var(--brand-lime-500);
+  background: #f6fbec;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgb(20 48 27 / 0.08);
+}
+
+.farm-option:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.farm-option:focus-visible {
+  outline: 3px solid var(--brand-lime-500);
+  outline-offset: 2px;
+}
+
+.farm-option.is-selected {
+  border-width: 2px;
+  border-color: var(--brand-green-900);
+  background: var(--brand-lime-soft);
+}
+
+.farm-option-check {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  background: var(--brand-green-900);
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 800;
+  animation: check-pop 180ms ease;
+}
+
+@keyframes check-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .farm-option,
+  .farm-option-check {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.map-fullscreen {
+  position: relative;
+  height: calc(100dvh - var(--bottom-nav) - 3.5rem);
+  min-height: 28rem;
+}
+
+@media (min-width: 1024px) {
+  .map-fullscreen {
+    height: calc(100dvh - 0px);
+    min-height: 100%;
+  }
+}

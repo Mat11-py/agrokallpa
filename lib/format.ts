@@ -35,12 +35,10 @@ export function formatHourAmPm(isoOrHhMm: string) {
   } else {
     raw = HOUR.format(new Date(isoOrHhMm));
   }
-  return raw
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .replace(":00", "")
-    .replace(/\.$/, "")
-    .trim();
+  let out = raw.toLowerCase().replace(/\s+/g, " ").replace(":00", "").trim();
+  out = out.replace(/\.$/, "");
+  if (/\ba\.\s*m$/i.test(out) || /\bp\.\s*m$/i.test(out)) out = `${out}.`;
+  return out;
 }
 
 export function formatUpdatedFarmer(createdAt: string) {
