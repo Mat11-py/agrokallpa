@@ -49,6 +49,8 @@ python pipeline/run_pipeline.py
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Web |
 | `SUPABASE_SERVICE_ROLE_KEY` | Servidor y Actions |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Webhook y alertas |
+| `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Login Widget / deep links (default `AgroKallpaBot`) |
+| `ACCOUNT_SESSION_SECRET` | Cookie de sesión de Mi cuenta (fallback: bot token) |
 | `GROQ_API_KEY` | Redacción; si falta, se usa la plantilla |
 | `HF_REPO_ID`, `HF_TOKEN` | Actions |
 
@@ -56,6 +58,8 @@ python pipeline/run_pipeline.py
 
 - App: `https://agrokallpa.vercel.app`
 - Bot: `https://t.me/AgroKallpaBot`
+- Login Widget: en BotFather, `/setdomain` → `agrokallpa.vercel.app`
+- Resúmenes por hora: workflow `notify.yml` (cron cada hora a :05 UTC)
 
 ## Limitaciones
 
