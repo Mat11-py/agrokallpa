@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFarm } from "@/components/farm-provider";
-import { getCrop } from "@/lib/crops";
+import { getCrop, type CropId } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
 import { templateMessage } from "@/lib/message";
+import { writeFarmSelection } from "@/lib/farm-storage";
 
 const HOURS = [
   { id: "17:00", label: "5 p. m." },
@@ -13,7 +14,7 @@ const HOURS = [
   { id: "20:00", label: "8 p. m." },
 ];
 
-const STORAGE_KEY = "agrokallpa.account.v1";
+const BOT = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "AgroKallpaBot";
 
 type AccountPrefs = {
   nickname: string;
@@ -29,13 +30,7 @@ function recommendedFrost(cropId: string) {
   return 0;
 }
 
-function loadPrefs(cropId: string): AccountPrefs {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as AccountPrefs;
-  } catch {
-    /* ignore */
-  }
+function emptyPrefs(cropId: string): AccountPrefs {
   return {
     nickname: "",
     mode: "recomendado",
@@ -46,29 +41,69 @@ function loadPrefs(cropId: string): AccountPrefs {
   };
 }
 
+declare global {
+  interface Window {
+    onTelegramAuth?: (user: Record<string, string | number>) => void;
+  }
+}
+
 export function AccountBoard() {
-  const { districtId, cropId, bundle } = useFarm();
+  const { districtId, cropId, bundle, setFarm } = useFarm();
   const district = getDistrict(districtId);
   const crop = getCrop(cropId);
   const semaforo = bundle.semaforos.find((row) => row.district_id === district.id && row.crop_id === crop.id);
-  const [prefs, setPrefs] = useState<AccountPrefs>(() => ({
-    nickname: "",
-    mode: "recomendado",
-    helada: 0,
-    hora: "18:00",
-    inmediato: true,
-    linked: false,
-  }));
+  const [prefs, setPrefs] = useState<AccountPrefs>(() => emptyPrefs(crop.id));
   const [preview, setPreview] = useState("");
-  const deepLink = `https://t.me/AgroKallpaBot?start=link_${district.id}_${crop.id}`;
+  const [status, setStatus] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const widgetRef = useRef<HTMLDivElement>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const hydrated = useRef(false);
+
+  const recommended = recommendedFrost(crop.id);
+  const lateWarn = prefs.mode === "personalizado" && prefs.helada < recommended - 1;
 
   useEffect(() => {
-    setPrefs(loadPrefs(crop.id));
-  }, [crop.id]);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-  }, [prefs]);
+    let cancelled = false;
+    fetch("/api/account")
+      .then((res) => res.json())
+      .then((json: { linked?: boolean; account?: {
+        nickname: string | null;
+        farm: { districtId: string; cropId: string } | null;
+        prefs: { mode: "recomendado" | "personalizado"; helada: number | null; hora: string; inmediato: boolean } | null;
+      } }) => {
+        if (cancelled) return;
+        if (json.linked && json.account) {
+          const farm = json.account.farm;
+          const p = json.account.prefs;
+          if (farm) {
+            setFarm(farm.districtId, farm.cropId as CropId);
+            writeFarmSelection({ districtId: farm.districtId, cropId: farm.cropId as CropId });
+          }
+          setPrefs({
+            nickname: json.account.nickname || "",
+            mode: p?.mode || "recomendado",
+            helada: p?.helada ?? recommendedFrost(farm?.cropId || crop.id),
+            hora: p?.hora || "18:00",
+            inmediato: p?.inmediato !== false,
+            linked: true,
+          });
+        } else {
+          setPrefs(emptyPrefs(crop.id));
+        }
+        hydrated.current = true;
+      })
+      .catch(() => {
+        hydrated.current = true;
+      });
+    return () => {
+      cancelled = true;
+    };
+    // solo al montar
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!semaforo) return;
@@ -83,8 +118,84 @@ export function AccountBoard() {
     return () => ctrl.abort();
   }, [crop.id, district.id, district.name, semaforo]);
 
-  const recommended = recommendedFrost(crop.id);
-  const lateWarn = prefs.mode === "personalizado" && prefs.helada < recommended - 1;
+  useEffect(() => {
+    if (!hydrated.current || !prefs.linked) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      setSaving(true);
+      fetch("/api/account", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nickname: prefs.nickname,
+          districtId: district.id,
+          cropId: crop.id,
+          mode: prefs.mode,
+          helada: prefs.helada,
+          hora: prefs.hora,
+          inmediato: prefs.inmediato,
+        }),
+      })
+        .then((res) => res.json())
+        .then((json: { error?: string }) => {
+          if (json.error) setStatus(json.error);
+          else setStatus("Guardado.");
+        })
+        .catch(() => setStatus("No se pudo guardar."))
+        .finally(() => setSaving(false));
+    }, 600);
+    return () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    };
+  }, [prefs, district.id, crop.id]);
+
+  useEffect(() => {
+    window.onTelegramAuth = (user) => {
+      const payload: Record<string, string | number> = { ...user };
+      payload.districtId = district.id;
+      payload.cropId = crop.id;
+      payload.nickname = prefs.nickname || String(user.first_name || "");
+      payload.mode = prefs.mode;
+      payload.helada = prefs.helada;
+      payload.hora = prefs.hora;
+      payload.inmediato = prefs.inmediato ? "true" : "false";
+      fetch("/api/account/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+        .then((res) => res.json())
+        .then((json: { linked?: boolean; error?: string; account?: { nickname: string | null } }) => {
+          if (json.error) {
+            setStatus(json.error);
+            return;
+          }
+          setPrefs((p) => ({ ...p, linked: true, nickname: p.nickname || json.account?.nickname || "" }));
+          setStatus("Conectado con Telegram.");
+        })
+        .catch(() => setStatus("No se pudo iniciar sesión."));
+    };
+    const host = widgetRef.current;
+    if (!host || host.querySelector("script")) return;
+    const script = document.createElement("script");
+    script.src = "https://telegram.org/js/telegram-widget.js?22";
+    script.async = true;
+    script.setAttribute("data-telegram-login", BOT);
+    script.setAttribute("data-size", "large");
+    script.setAttribute("data-radius", "8");
+    script.setAttribute("data-onauth", "onTelegramAuth(user)");
+    script.setAttribute("data-request-access", "write");
+    host.appendChild(script);
+    return () => {
+      delete window.onTelegramAuth;
+    };
+  }, [district.id, crop.id, prefs.nickname, prefs.mode, prefs.helada, prefs.hora, prefs.inmediato]);
+
+  useEffect(() => {
+    return () => {
+      if (pollTimer.current) clearInterval(pollTimer.current);
+    };
+  }, []);
 
   const explain = useMemo(() => {
     if (prefs.mode === "recomendado") {
@@ -92,6 +203,85 @@ export function AccountBoard() {
     }
     return `Aviso personalizado cuando la temperatura de referencia cruce ${prefs.helada} °C.`;
   }, [prefs.mode, prefs.helada, recommended, crop.name]);
+
+  async function connectViaLink() {
+    setLinking(true);
+    setStatus("Abre Telegram y confirma…");
+    try {
+      const res = await fetch("/api/account/link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nickname: prefs.nickname,
+          districtId: district.id,
+          cropId: crop.id,
+          mode: prefs.mode,
+          helada: prefs.helada,
+          hora: prefs.hora,
+          inmediato: prefs.inmediato,
+        }),
+      });
+      const json = (await res.json()) as { url?: string; code?: string; error?: string };
+      if (!res.ok || !json.url || !json.code) {
+        setStatus(json.error || "No se pudo crear el enlace.");
+        setLinking(false);
+        return;
+      }
+      window.open(json.url, "_blank", "noopener,noreferrer");
+      if (pollTimer.current) clearInterval(pollTimer.current);
+      let tries = 0;
+      pollTimer.current = setInterval(async () => {
+        tries += 1;
+        if (tries > 60) {
+          if (pollTimer.current) clearInterval(pollTimer.current);
+          setLinking(false);
+          setStatus("Tiempo agotado. Vuelve a intentar conectar.");
+          return;
+        }
+        const poll = await fetch(`/api/account/link?code=${encodeURIComponent(json.code!)}`);
+        const body = (await poll.json()) as {
+          status?: string;
+          linked?: boolean;
+          account?: { nickname: string | null };
+          error?: string;
+        };
+        if (body.status === "ready" && body.linked) {
+          if (pollTimer.current) clearInterval(pollTimer.current);
+          setPrefs((p) => ({ ...p, linked: true, nickname: p.nickname || body.account?.nickname || "" }));
+          setLinking(false);
+          setStatus("Cuenta asociada.");
+        } else if (body.status === "expired") {
+          if (pollTimer.current) clearInterval(pollTimer.current);
+          setLinking(false);
+          setStatus("El enlace venció. Genera otro.");
+        }
+      }, 2500);
+    } catch {
+      setStatus("No se pudo conectar.");
+      setLinking(false);
+    }
+  }
+
+  async function disconnect() {
+    await fetch("/api/account/logout", { method: "POST" });
+    setPrefs((p) => ({ ...p, linked: false }));
+    setStatus("Sesión cerrada en este navegador.");
+  }
+
+  async function eraseAccount() {
+    if (!prefs.linked) {
+      setPrefs(emptyPrefs(crop.id));
+      setStatus("Preferencias locales borradas.");
+      return;
+    }
+    const res = await fetch("/api/account", { method: "DELETE" });
+    if (!res.ok) {
+      setStatus("No se pudo borrar la cuenta.");
+      return;
+    }
+    setPrefs(emptyPrefs(crop.id));
+    setStatus("Datos borrados.");
+  }
 
   return (
     <main id="contenido" className="mx-auto w-full max-w-3xl px-4 py-5 sm:py-8">
@@ -107,22 +297,27 @@ export function AccountBoard() {
               <span className={prefs.linked ? "font-extrabold text-semaforo-verde" : "font-semibold"}>
                 {prefs.linked ? "Conectado" : "Sin conectar"}
               </span>
+              {saving ? <span className="ml-2 text-xs">Guardando…</span> : null}
             </p>
           </div>
           {prefs.linked ? (
-            <button
-              type="button"
-              className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold"
-              onClick={() => setPrefs((p) => ({ ...p, linked: false }))}
-            >
+            <button type="button" className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold" onClick={disconnect}>
               Desconectar
             </button>
           ) : (
-            <a className="telegram-cta" href={deepLink} target="_blank" rel="noreferrer" onClick={() => setPrefs((p) => ({ ...p, linked: true }))}>
-              Conectar con Telegram
-            </a>
+            <button type="button" className="telegram-cta disabled:opacity-60" disabled={linking} onClick={connectViaLink}>
+              {linking ? "Esperando Telegram…" : "Conectar con Telegram"}
+            </button>
           )}
         </div>
+        {!prefs.linked ? (
+          <div className="mt-4">
+            <p className="mb-2 text-xs font-semibold text-ink-soft">
+              En escritorio también puedes usar el botón oficial (requiere /setdomain en BotFather):
+            </p>
+            <div ref={widgetRef} />
+          </div>
+        ) : null}
         <label className="mt-4 block text-sm font-extrabold">
           Apodo
           <input
@@ -132,6 +327,7 @@ export function AccountBoard() {
             onChange={(e) => setPrefs((p) => ({ ...p, nickname: e.target.value }))}
           />
         </label>
+        {status ? <p className="mt-2 text-xs font-semibold text-ink-soft">{status}</p> : null}
       </section>
 
       <section className="card mt-4 p-4">
@@ -172,7 +368,7 @@ export function AccountBoard() {
             <input
               type="range"
               min={-3}
-              max={5}
+              max={Math.max(recommended + 2, 5)}
               step={0.5}
               value={prefs.helada}
               className="mt-2 w-full"
@@ -222,7 +418,12 @@ export function AccountBoard() {
         <div className="mt-3 rounded-2xl bg-[#1c2b20] p-3 text-cream">
           <div className="tg-bubble bg-[#2f4a34] text-sm whitespace-pre-wrap">{preview || "Armando el aviso…"}</div>
         </div>
-        <a className="telegram-cta mt-4" href={deepLink} target="_blank" rel="noreferrer">
+        <a
+          className="telegram-cta mt-4"
+          href={`https://t.me/${BOT}?start=${district.id}_${crop.id}`}
+          target="_blank"
+          rel="noreferrer"
+        >
           Enviarme una prueba
         </a>
       </section>
@@ -235,12 +436,9 @@ export function AccountBoard() {
         <button
           type="button"
           className="mt-3 rounded-xl border border-semaforo-rojo px-3 py-2 text-sm font-extrabold text-semaforo-rojo"
-          onClick={() => {
-            localStorage.removeItem(STORAGE_KEY);
-            setPrefs(loadPrefs(crop.id));
-          }}
+          onClick={eraseAccount}
         >
-          Borrar mis datos de este celular
+          {prefs.linked ? "Borrar mi cuenta" : "Borrar mis datos de este celular"}
         </button>
       </section>
     </main>

@@ -1,4 +1,4 @@
-"""Alertas de Telegram después de una corrida ok. Groq con plantilla de respaldo."""
+"""Alertas de Telegram: avisos inmediatos tras corrida y resúmenes por hora_resumen."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import os
 import re
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 import requests
@@ -28,6 +29,7 @@ GROQ_SYSTEM = (
     "No escribas 'Umbrales referenciales' ni 'Etiquetas:'."
 )
 NUMBER_RE = re.compile(r"-?\d+(?:[.,]\d+)?")
+DISTRICTS_PATH = Path(__file__).resolve().parent / "config" / "districts.json"
 
 
 def log(message: str) -> None:
@@ -151,22 +153,56 @@ def _levels_up(prev: dict[str, Any] | None, s1: str, s2: str) -> bool:
     return RANK[s1] > RANK.get(str(prev.get("s1")), -1) or RANK[s2] > RANK.get(str(prev.get("s2")), -1)
 
 
+def _district_names() -> dict[str, str]:
+    return {row["id"]: row["name"] for row in json.loads(DISTRICTS_PATH.read_text(encoding="utf-8"))}
+
+
+def _latest_ok_run(sb: Any) -> dict[str, Any] | None:
+    rows = (
+        sb.table("runs")
+        .select("id, created_at")
+        .eq("status", "ok")
+        .order("created_at", desc=True)
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    return rows[0] if rows else None
+
+
+def _prefs_map(sb: Any) -> dict[tuple[int, str, str], dict[str, Any]]:
+    """Mapa (chat_id, district_id, crop_id) -> prefs; default si no hay fila."""
+    out: dict[tuple[int, str, str], dict[str, Any]] = {}
+    farms = sb.table("farms").select("id, telegram_id, district_id, crop_id").execute().data or []
+    prefs_rows = sb.table("alert_prefs").select("*").execute().data or []
+    by_farm = {p["farm_id"]: p for p in prefs_rows}
+    for farm in farms:
+        pref = by_farm.get(farm["id"]) or {}
+        out[(int(farm["telegram_id"]), farm["district_id"], farm["crop_id"])] = {
+            "hora_resumen": pref.get("hora_resumen") or "18:00",
+            "inmediato": True if pref.get("inmediato") is None else bool(pref.get("inmediato")),
+            "mode": pref.get("mode") or "recomendado",
+            "helada_umbral_c": pref.get("helada_umbral_c"),
+        }
+    return out
+
+
+def _default_pref() -> dict[str, Any]:
+    return {"hora_resumen": "18:00", "inmediato": True, "mode": "recomendado", "helada_umbral_c": None}
+
+
 def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
+    """Solo avisos inmediatos cuando el semáforo sube (respeta alert_prefs.inmediato)."""
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     if not token or not supabase_configured():
         log("notify: sin token de Telegram o sin Supabase; no se envían alertas.")
         return
 
     now = now_utc or datetime.now(timezone.utc)
-    peru = now.astimezone(PERU)
-    daily = 16 <= peru.hour <= 19
-    today = peru.date().isoformat()
-
     sb = _client()
-    districts = {
-        row["id"]: row["name"]
-        for row in json.loads((__import__("pathlib").Path(__file__).resolve().parent / "config" / "districts.json").read_text(encoding="utf-8"))
-    }
+    districts = _district_names()
+    prefs = _prefs_map(sb)
     sem_rows = sb.table("semaforos").select("district_id, crop_id, s1_level, s2_level, details").eq("run_id", run_id).execute().data or []
     by_key = {(r["district_id"], r["crop_id"]): r for r in sem_rows}
     subs = sb.table("subscriptions").select("*").eq("active", True).execute().data or []
@@ -177,6 +213,9 @@ def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
         sem = by_key.get(key)
         if not sem:
             continue
+        pref = prefs.get((int(sub["chat_id"]), sub["district_id"], sub["crop_id"]), _default_pref())
+        if not pref["inmediato"]:
+            continue
         details = sem["details"]
         prev = sub.get("last_levels") or {}
         last_alert = sub.get("last_alert_at")
@@ -185,28 +224,86 @@ def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
             stamp = datetime.fromisoformat(str(last_alert).replace("Z", "+00:00"))
             recent = now - stamp < timedelta(hours=12)
         rose = _levels_up(prev if prev else None, sem["s1_level"], sem["s2_level"])
-        already_daily = prev.get("daily_on") == today
-        kind = None
-        if rose and not (recent and prev.get("s1") == sem["s1_level"] and prev.get("s2") == sem["s2_level"]):
-            kind = "aviso"
-        elif daily and not already_daily:
-            kind = "resumen"
+        if not rose or (recent and prev.get("s1") == sem["s1_level"] and prev.get("s2") == sem["s2_level"]):
+            next_levels = {"s1": sem["s1_level"], "s2": sem["s2_level"], "daily_on": prev.get("daily_on")}
+            sb.table("subscriptions").update({"last_levels": next_levels}).eq("chat_id", sub["chat_id"]).eq(
+                "district_id", sub["district_id"]
+            ).eq("crop_id", sub["crop_id"]).execute()
+            continue
         text, source = compose_alert(districts.get(sub["district_id"], sub["district_id"]), details)
-        if kind:
-            prefix = "Resumen del día.\n" if kind == "resumen" else "El semáforo subió de nivel.\n"
-            _send(token, int(sub["chat_id"]), prefix + text)
-            sent += 1
-            time.sleep(0.05)
-            log(f"notify: {kind} chat={sub['chat_id']} {key} via {source}")
+        _send(token, int(sub["chat_id"]), "El semáforo subió de nivel.\n" + text)
+        sent += 1
+        time.sleep(0.05)
+        log(f"notify: aviso chat={sub['chat_id']} {key} via {source}")
         next_levels = {
             "s1": sem["s1_level"],
             "s2": sem["s2_level"],
-            "daily_on": today if (daily and not already_daily) or already_daily else prev.get("daily_on"),
+            "daily_on": prev.get("daily_on"),
         }
-        update: dict[str, Any] = {"last_levels": next_levels}
-        if kind:
-            update["last_alert_at"] = now.isoformat()
-        sb.table("subscriptions").update(update).eq("chat_id", sub["chat_id"]).eq("district_id", sub["district_id"]).eq(
-            "crop_id", sub["crop_id"]
-        ).execute()
-    log(f"notify: {sent} mensajes")
+        sb.table("subscriptions").update(
+            {"last_levels": next_levels, "last_alert_at": now.isoformat()}
+        ).eq("chat_id", sub["chat_id"]).eq("district_id", sub["district_id"]).eq("crop_id", sub["crop_id"]).execute()
+    log(f"notify: {sent} avisos inmediatos")
+
+
+def notify_hourly(now_utc: datetime | None = None) -> None:
+    """Resúmenes diarios a la hora_resumen elegida (hora Perú)."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    if not token or not supabase_configured():
+        log("notify_hourly: sin token o Supabase.")
+        return
+
+    now = now_utc or datetime.now(timezone.utc)
+    peru = now.astimezone(PERU)
+    hour_label = f"{peru.hour:02d}:00"
+    today = peru.date().isoformat()
+
+    sb = _client()
+    run = _latest_ok_run(sb)
+    if not run:
+        log("notify_hourly: no hay corrida ok.")
+        return
+
+    districts = _district_names()
+    prefs = _prefs_map(sb)
+    sem_rows = (
+        sb.table("semaforos")
+        .select("district_id, crop_id, s1_level, s2_level, details")
+        .eq("run_id", run["id"])
+        .execute()
+        .data
+        or []
+    )
+    by_key = {(r["district_id"], r["crop_id"]): r for r in sem_rows}
+    subs = sb.table("subscriptions").select("*").eq("active", True).execute().data or []
+
+    sent = 0
+    for sub in subs:
+        pref = prefs.get((int(sub["chat_id"]), sub["district_id"], sub["crop_id"]), _default_pref())
+        if pref["hora_resumen"] != hour_label:
+            continue
+        key = (sub["district_id"], sub["crop_id"])
+        sem = by_key.get(key)
+        if not sem:
+            continue
+        prev = sub.get("last_levels") or {}
+        if prev.get("daily_on") == today:
+            continue
+        text, source = compose_alert(districts.get(sub["district_id"], sub["district_id"]), sem["details"])
+        _send(token, int(sub["chat_id"]), "Resumen del día.\n" + text)
+        sent += 1
+        time.sleep(0.05)
+        log(f"notify_hourly: resumen chat={sub['chat_id']} {key} hora={hour_label} via {source}")
+        next_levels = {
+            "s1": sem["s1_level"],
+            "s2": sem["s2_level"],
+            "daily_on": today,
+        }
+        sb.table("subscriptions").update(
+            {"last_levels": next_levels, "last_alert_at": now.isoformat()}
+        ).eq("chat_id", sub["chat_id"]).eq("district_id", sub["district_id"]).eq("crop_id", sub["crop_id"]).execute()
+    log(f"notify_hourly: {sent} resúmenes a las {hour_label}")
+
+
+if __name__ == "__main__":
+    notify_hourly()

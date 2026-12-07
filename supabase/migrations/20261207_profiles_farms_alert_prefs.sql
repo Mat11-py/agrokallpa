@@ -1,5 +1,5 @@
--- BORRADOR para confirmación (fase 4). NO aplicar hasta que Mateo lo apruebe.
--- Alcance mínimo: profiles + farms (1 chacra) + alert_prefs (helada + hora + inmediato).
+-- Fase 4: profiles + farms (1 chacra) + alert_prefs (helada + hora + inmediato).
+-- Aplicada en Supabase; ver también 20261207_link_codes_consumed_by_draft.sql.
 
 create table if not exists public.profiles (
   telegram_id bigint primary key,

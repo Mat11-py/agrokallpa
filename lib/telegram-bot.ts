@@ -1,4 +1,5 @@
 import { Bot, InlineKeyboard } from "grammy";
+import { consumeLinkCode } from "@/lib/account-store";
 import { CROPS, CROP_IDS, getCrop, type CropId } from "@/lib/crops";
 import { DISTRICTS, DISTRICT_IDS, getDistrict } from "@/lib/districts";
 import { loadLatestConsult } from "@/lib/load-consult";
@@ -81,6 +82,26 @@ export function createBot(token: string) {
   bot.command("start", async (ctx) => {
     const chatId = ctx.chat.id;
     const payload = ctx.match?.trim() ?? "";
+    if (payload.startsWith("link_")) {
+      const code = payload.slice("link_".length);
+      const from = ctx.from;
+      const nick = [from?.first_name, from?.last_name].filter(Boolean).join(" ").trim() || from?.username || null;
+      try {
+        const result = await consumeLinkCode(code, chatId, nick);
+        if (!result.ok) {
+          await ctx.reply(result.reason);
+          return;
+        }
+        const text = await statusText(chatId);
+        await ctx.reply(
+          `Listo: tu cuenta web quedó asociada a este chat. Recibirás el resumen a la hora que elegiste y un aviso si el semáforo sube.\n\n${text}`,
+        );
+      } catch (err) {
+        console.error("link_ consume", err);
+        await ctx.reply("No pude asociar tu cuenta ahora. Genera otro enlace desde agrokallpa.vercel.app/alertas.");
+      }
+      return;
+    }
     if (payload) {
       const [districtId, cropId] = payload.split("_");
       if (!DISTRICT_IDS.has(districtId) || !CROP_IDS.has(cropId as CropId)) {
