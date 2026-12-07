@@ -37,7 +37,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       return;
     }
     let cancelled = false;
-    fetch(url)
+    fetch(`${url}?v=${Date.now()}`, { cache: "no-store" })
       .then((res) => {
         if (!res.ok) throw new Error("grilla");
         return res.arrayBuffer();
@@ -174,7 +174,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
     const { min, max } = scaleRange(fieldName, field);
     const image = ctx.createImageData(canvas.width, canvas.height);
     const b = current.meta.bounds;
-    const step = Math.max(2, Math.round(cssW / 180));
+    const step = 2;
     const hourNow = fieldName === "tmin_night" ? 0 : hourRef.current;
     for (let y = 0; y < cssH; y += step) {
       for (let x = 0; x < cssW; x += step) {

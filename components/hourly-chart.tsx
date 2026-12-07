@@ -51,7 +51,7 @@ export function HourlyChart({ hours }: { hours: HourPoint[] }) {
             {pathogenBands.map((band) => (
               <ReferenceArea key={`p-${band.x1}-${band.x2}`} x1={band.x1} x2={band.x2} yAxisId="t" fill="#0078cc" fillOpacity={0.12} />
             ))}
-            <XAxis dataKey="key" tickFormatter={(v) => data[Number(v)]?.hour ?? ""} interval={5} tick={{ fill: "#2a4a2e", fontSize: 11 }} />
+            <XAxis dataKey="key" tickFormatter={(v) => data[Number(v)]?.hour ?? ""} interval="preserveStartEnd" minTickGap={28} tick={{ fill: "#2a4a2e", fontSize: 11 }} />
             <YAxis yAxisId="t" tick={{ fill: "#00540c", fontSize: 11 }} width={36} />
             <YAxis yAxisId="rh" orientation="right" domain={[0, 100]} tick={{ fill: "#0078cc", fontSize: 11 }} width={32} />
             <Tooltip

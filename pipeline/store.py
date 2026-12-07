@@ -68,7 +68,7 @@ def upload_grid(run_id: str, grid_file: Path) -> str:
     data = grid_file.read_bytes()
     latest = "latest/grid.json"
     copy = f"{run_id}/grid.json"
-    opts = {"content-type": "application/octet-stream", "upsert": "true"}
+    opts = {"content-type": "application/octet-stream", "upsert": "true", "cache-control": "60"}
     sb.storage.from_("forecasts").upload(latest, data, opts)
     sb.storage.from_("forecasts").upload(copy, data, opts)
     return latest
