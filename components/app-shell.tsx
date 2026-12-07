@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { FarmPicker } from "@/components/farm-picker";
 import { useFarm } from "@/components/farm-provider";
 import { Onboarding } from "@/components/onboarding";
-import { IconBell, IconBulb, IconCalendar, IconHome, IconMap } from "@/components/nav-icons";
+import { IconBulb, IconCalendar, IconHome, IconMap, IconUser } from "@/components/nav-icons";
 import { getCrop } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
 import { formatUpdatedFarmer } from "@/lib/format";
@@ -15,7 +15,7 @@ const NAV = [
   { href: "/", label: "Mi chacra", short: "Chacra", icon: IconHome },
   { href: "/pronostico", label: "Pronóstico", short: "Clima", icon: IconCalendar },
   { href: "/mapa", label: "Mapa", short: "Mapa", icon: IconMap },
-  { href: "/alertas", label: "Alertas", short: "Avisos", icon: IconBell },
+  { href: "/alertas", label: "Mi cuenta", short: "Cuenta", icon: IconUser },
   { href: "/como-funciona", label: "Cómo funciona", short: "Info", icon: IconBulb },
 ];
 

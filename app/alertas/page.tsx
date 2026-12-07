@@ -1,12 +1,12 @@
 import { ConsultShell } from "@/components/consult-shell";
-import { AlertsBoard } from "@/components/alerts-board";
+import { AccountBoard } from "@/components/account-board";
 
 export const dynamic = "force-dynamic";
 
-export default function AlertasPage() {
+export default function CuentaPage() {
   return (
     <ConsultShell>
-      <AlertsBoard />
+      <AccountBoard />
     </ConsultShell>
   );
 }
