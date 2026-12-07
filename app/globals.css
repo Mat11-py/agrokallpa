@@ -1,0 +1,227 @@
+@import "tailwindcss";
+
+:root {
+  --brand-green-900: #00540c;
+  --brand-orange-500: #fc8400;
+  --brand-blue-700: #0078cc;
+  --brand-sky-400: #00a8fc;
+  --brand-lime-500: #78c000;
+  --brand-lime-300: #a8d800;
+  --snow: #fcfcfc;
+  --ink: #143016;
+  --ink-soft: #2a4a2e;
+  --anden-edge: #c5d4c4;
+  --anden-edge-active: #78c000;
+  --semaforo-verde: #1e8e3e;
+  --semaforo-ambar: #f2b600;
+  --semaforo-rojo: #d93025;
+  --paper: #f4f7f1;
+  --focus: #00540c;
+}
+
+@theme inline {
+  --color-brand-green-900: var(--brand-green-900);
+  --color-brand-orange-500: var(--brand-orange-500);
+  --color-brand-blue-700: var(--brand-blue-700);
+  --color-brand-sky-400: var(--brand-sky-400);
+  --color-brand-lime-500: var(--brand-lime-500);
+  --color-brand-lime-300: var(--brand-lime-300);
+  --color-snow: var(--snow);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-semaforo-verde: var(--semaforo-verde);
+  --color-semaforo-ambar: var(--semaforo-ambar);
+  --color-semaforo-rojo: var(--semaforo-rojo);
+  --color-paper: var(--paper);
+  --font-sans: var(--font-nunito);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--snow);
+  color: var(--ink);
+  font-family: var(--font-nunito), "Nunito Sans", sans-serif;
+  caret-color: var(--brand-green-900);
+}
+
+::selection {
+  background: var(--brand-lime-300);
+  color: var(--brand-green-900);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--brand-lime-500) var(--paper);
+}
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -3rem;
+  z-index: 40;
+  background: var(--snow);
+  color: var(--brand-green-900);
+  padding: 0.5rem 0.75rem;
+}
+
+.skip-link:focus {
+  top: 0.75rem;
+}
+
+.brand-bar {
+  background: var(--brand-green-900);
+  color: var(--snow);
+}
+
+.anden {
+  background: var(--paper);
+  border-bottom: 0;
+  border-radius: 0;
+  box-shadow: none;
+  position: relative;
+}
+
+.anden::after {
+  content: "";
+  display: block;
+  height: 14px;
+  background:
+    linear-gradient(#b7c6b6, #b7c6b6) 0 0 / 100% 4px no-repeat,
+    linear-gradient(#b7c6b6, #b7c6b6) 1.1rem 8px / calc(100% - 1.1rem) 4px no-repeat;
+}
+
+.anden-active {
+  background: color-mix(in srgb, var(--brand-lime-300) 22%, var(--paper));
+}
+
+.anden-active::after,
+.diagnostic.anden-active {
+  /* stepped terrace on the active diagnostic */
+}
+
+.diagnostic.anden-active {
+  border-bottom: 0;
+  position: relative;
+}
+
+.diagnostic.anden-active::after {
+  content: "";
+  display: block;
+  height: 12px;
+  margin: 0.7rem -0.75rem -0.75rem;
+  background:
+    linear-gradient(var(--anden-edge-active), var(--anden-edge-active)) 0 0 / 100% 4px no-repeat,
+    linear-gradient(var(--anden-edge-active), var(--anden-edge-active)) 0.85rem 8px / calc(100% - 0.85rem) 4px no-repeat;
+}
+
+.diagnostic {
+  background: var(--snow);
+  border: 1px solid color-mix(in srgb, var(--brand-green-900) 16%, white);
+}
+
+.field {
+  width: 100%;
+  min-height: 2.5rem;
+  border: 1.5px solid color-mix(in srgb, var(--brand-green-900) 35%, white);
+  background: var(--snow);
+  color: var(--ink);
+  border-radius: 0.55rem;
+  padding: 0.45rem 0.7rem;
+  font: inherit;
+}
+
+.district-cell[aria-pressed="true"] {
+  background: var(--brand-green-900);
+  color: var(--snow);
+  border-color: var(--brand-green-900);
+}
+
+.shelf {
+  display: grid;
+  gap: 0;
+}
+
+.shelf-upper,
+.shelf-lower {
+  padding: 0.5rem 0.7rem;
+}
+
+.shelf-upper {
+  background: color-mix(in srgb, var(--brand-blue-700) 10%, var(--snow));
+  color: var(--ink);
+}
+
+.shelf-lower {
+  margin-left: 0.85rem;
+  background: color-mix(in srgb, var(--brand-lime-500) 18%, var(--snow));
+  color: var(--ink);
+  border-top: 3px solid var(--anden-edge-active);
+}
+
+.level-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 800;
+}
+
+.level-verde {
+  color: #146b2e;
+}
+.level-amarillo {
+  color: #7a5a00;
+}
+.level-rojo {
+  color: #a3201a;
+}
+
+.telegram-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.65rem 1.05rem;
+  background: var(--brand-orange-500);
+  color: #2a1600;
+  font-weight: 800;
+  border-radius: 0.7rem;
+  text-decoration: none;
+}
+
+.telegram-cta:hover {
+  filter: brightness(0.96);
+}
+
+.tg-bubble {
+  background: #e7f6d8;
+  color: var(--ink);
+  border-radius: 1rem 1rem 0.3rem 1rem;
+  padding: 0.85rem 0.95rem;
+  white-space: pre-wrap;
+}
+
+.demo-banner {
+  background: var(--snow);
+  color: var(--ink);
+  border-bottom: 1px solid color-mix(in srgb, var(--brand-green-900) 18%, white);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

@@ -1,0 +1,74 @@
+[
+  {
+    "id": "caraz",
+    "name": "Caraz",
+    "lat": -9.048,
+    "lon": -77.810,
+    "row": 45,
+    "col": 8,
+    "elevation_m": 2293
+  },
+  {
+    "id": "yungay",
+    "name": "Yungay",
+    "lat": -9.139,
+    "lon": -77.745,
+    "row": 42,
+    "col": 11,
+    "elevation_m": 2952
+  },
+  {
+    "id": "carhuaz",
+    "name": "Carhuaz",
+    "lat": -9.282,
+    "lon": -77.645,
+    "row": 36,
+    "col": 14,
+    "elevation_m": 2871
+  },
+  {
+    "id": "marcara",
+    "name": "Marcará",
+    "lat": -9.322,
+    "lon": -77.604,
+    "row": 35,
+    "col": 16,
+    "elevation_m": 2882
+  },
+  {
+    "id": "huaraz",
+    "name": "Huaraz",
+    "lat": -9.527,
+    "lon": -77.528,
+    "row": 27,
+    "col": 18,
+    "elevation_m": 3187
+  },
+  {
+    "id": "pamparomas",
+    "name": "Pamparomás",
+    "lat": -9.075,
+    "lon": -77.982,
+    "row": 44,
+    "col": 2,
+    "elevation_m": 3290
+  },
+  {
+    "id": "pariacoto",
+    "name": "Pariacoto",
+    "lat": -9.558,
+    "lon": -77.889,
+    "row": 26,
+    "col": 5,
+    "elevation_m": 1293
+  },
+  {
+    "id": "yautan",
+    "name": "Yaután",
+    "lat": -9.510,
+    "lon": -77.997,
+    "row": 28,
+    "col": 1,
+    "elevation_m": 887
+  }
+]
