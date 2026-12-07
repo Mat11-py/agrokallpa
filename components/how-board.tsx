@@ -45,48 +45,54 @@ const STEPS = [
 /** Ilustración: valle + ladera + nevado caen en un solo cuadro de ~27 km. */
 function GlobalCellAnim() {
   return (
-    <div className="how-gfs mt-5 max-w-md" aria-hidden="true">
-      <svg viewBox="0 0 420 200" className="h-auto w-full" role="presentation">
+    <div className="how-gfs mt-5 flex min-h-0 w-full flex-1 flex-col" aria-hidden="true">
+      <svg
+        viewBox="0 0 420 320"
+        className="h-full min-h-[280px] w-full flex-1"
+        preserveAspectRatio="xMidYMid meet"
+        role="presentation"
+      >
         <defs>
           <linearGradient id="how-gfs-sky" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#DDF0FC" />
             <stop offset="1" stopColor="#F7F3E8" />
           </linearGradient>
         </defs>
-        <rect width="420" height="200" rx="16" fill="url(#how-gfs-sky)" />
+        <rect width="420" height="320" rx="16" fill="url(#how-gfs-sky)" />
 
-        {/* Relieve: valle · ladera · nevado */}
-        <path d="M20 168 L90 168 L130 118 L180 148 L240 70 L300 128 L360 48 L400 168 Z" fill="#94B97F" />
-        <path d="M240 70 L228 92 L236 88 L242 98 L252 86 L262 94 Z" fill="#FFFFFF" opacity="0.95" />
-        <path d="M360 48 L348 72 L356 68 L362 78 L372 66 L382 74 Z" fill="#FFFFFF" opacity="0.95" />
-        <path d="M20 168 Q210 156 400 168 L400 188 L20 188 Z" fill="#5E9441" />
+        {/* Relieve: valle · ladera · nevado (más alto para llenar el espacio) */}
+        <path d="M16 268 L80 268 L130 188 L185 235 L255 95 L320 205 L375 70 L404 268 Z" fill="#94B97F" />
+        <path d="M255 95 L238 128 L250 120 L258 138 L272 118 L288 130 Z" fill="#FFFFFF" opacity="0.95" />
+        <path d="M375 70 L355 108 L368 100 L378 118 L392 96 L404 108 Z" fill="#FFFFFF" opacity="0.95" />
+        <path d="M16 268 Q210 248 404 268 L404 300 L16 300 Z" fill="#5E9441" />
+        <path d="M16 288 Q210 274 404 288" stroke="#497E32" strokeWidth="2" fill="none" opacity="0.45" />
 
-        {/* Temps reales (aparecen y luego se atenúan) */}
+        {/* Temps reales */}
         <g className="how-gfs-real">
-          <g transform="translate(70 132)">
-            <rect x="-22" y="-14" width="44" height="22" rx="8" fill="#FFFFFF" stroke="#78C000" strokeWidth="1.5" />
-            <text textAnchor="middle" y="2" fontSize="12" fontWeight="800" fill="#00540C">
+          <g transform="translate(78 220)">
+            <rect x="-28" y="-18" width="56" height="28" rx="10" fill="#FFFFFF" stroke="#78C000" strokeWidth="2" />
+            <text textAnchor="middle" y="3" fontSize="15" fontWeight="800" fill="#00540C">
               14 °C
             </text>
-            <text textAnchor="middle" y="28" fontSize="10" fontWeight="700" fill="#5c6b5f">
+            <text textAnchor="middle" y="36" fontSize="12" fontWeight="700" fill="#5c6b5f">
               Valle
             </text>
           </g>
-          <g transform="translate(200 108)">
-            <rect x="-22" y="-14" width="44" height="22" rx="8" fill="#FFFFFF" stroke="#F2B600" strokeWidth="1.5" />
-            <text textAnchor="middle" y="2" fontSize="12" fontWeight="800" fill="#7a5a00">
+          <g transform="translate(205 168)">
+            <rect x="-28" y="-18" width="56" height="28" rx="10" fill="#FFFFFF" stroke="#F2B600" strokeWidth="2" />
+            <text textAnchor="middle" y="3" fontSize="15" fontWeight="800" fill="#7a5a00">
               8 °C
             </text>
-            <text textAnchor="middle" y="28" fontSize="10" fontWeight="700" fill="#5c6b5f">
+            <text textAnchor="middle" y="36" fontSize="12" fontWeight="700" fill="#5c6b5f">
               Ladera
             </text>
           </g>
-          <g transform="translate(330 58)">
-            <rect x="-22" y="-14" width="44" height="22" rx="8" fill="#FFFFFF" stroke="#0078CC" strokeWidth="1.5" />
-            <text textAnchor="middle" y="2" fontSize="12" fontWeight="800" fill="#0078CC">
+          <g transform="translate(340 88)">
+            <rect x="-28" y="-18" width="56" height="28" rx="10" fill="#FFFFFF" stroke="#0078CC" strokeWidth="2" />
+            <text textAnchor="middle" y="3" fontSize="15" fontWeight="800" fill="#0078CC">
               −2 °C
             </text>
-            <text textAnchor="middle" y="28" fontSize="10" fontWeight="700" fill="#5c6b5f">
+            <text textAnchor="middle" y="36" fontSize="12" fontWeight="700" fill="#5c6b5f">
               Nevado
             </text>
           </g>
@@ -95,34 +101,34 @@ function GlobalCellAnim() {
         {/* Cuadro GFS ~27 km */}
         <g className="how-gfs-cell">
           <rect
-            x="48"
-            y="28"
-            width="324"
-            height="148"
-            rx="10"
+            x="36"
+            y="36"
+            width="348"
+            height="248"
+            rx="14"
             fill="#0078CC"
             fillOpacity="0.12"
             stroke="#0078CC"
-            strokeWidth="2.5"
-            strokeDasharray="8 6"
+            strokeWidth="3"
+            strokeDasharray="10 7"
           />
-          <text x="210" y="48" textAnchor="middle" fontSize="11" fontWeight="800" fill="#0078CC">
+          <text x="210" y="62" textAnchor="middle" fontSize="14" fontWeight="800" fill="#0078CC">
             Un cuadro de ~27 km
           </text>
         </g>
 
         {/* Promedio frío que “ve” el modelo mundial */}
         <g className="how-gfs-avg">
-          <rect x="148" y="86" width="124" height="44" rx="12" fill="#14301B" />
-          <text x="210" y="104" textAnchor="middle" fontSize="11" fontWeight="700" fill="#EEF7DC">
+          <rect x="128" y="138" width="164" height="58" rx="14" fill="#14301B" />
+          <text x="210" y="162" textAnchor="middle" fontSize="13" fontWeight="700" fill="#EEF7DC">
             El modelo ve solo
           </text>
-          <text x="210" y="122" textAnchor="middle" fontSize="16" fontWeight="800" fill="#FFFFFF">
+          <text x="210" y="184" textAnchor="middle" fontSize="22" fontWeight="800" fill="#FFFFFF">
             4 °C
           </text>
         </g>
       </svg>
-      <p className="mt-2 text-sm font-semibold text-ink-soft">
+      <p className="mt-2 shrink-0 text-sm font-semibold text-ink-soft sm:text-base">
         Valle, ladera y nevado quedan en el mismo cuadro: el promedio sale más frío que el fondo del valle.
       </p>
     </div>
@@ -500,10 +506,10 @@ export function HowBoard() {
           </ol>
         </nav>
 
-        <div className="mt-6 grid gap-6 md:grid-cols-[1fr_auto] md:items-start" aria-live="polite">
+        <div className="mt-6 grid gap-6 md:grid-cols-[1fr_auto] md:items-stretch" aria-live="polite">
           {step === 0 ? (
             <>
-              <div>
+              <div className="flex min-h-0 flex-col">
                 <h2 className={heading}>1 · {STEPS[0].title}</h2>
                 <p className={phrase}>
                   Los pronósticos mundiales ven el Callejón de Huaylas como pocos cuadros grandes: mezclan el valle,
