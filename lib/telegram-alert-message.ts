@@ -1,6 +1,5 @@
 import { SEMAFORO_LABEL } from "@/lib/glossary";
 import { dayKeyPe, dayLabelPe, formatHourAmPm, formatInt, formatTempC, rainPercent } from "@/lib/format";
-import { highestLevel } from "@/lib/message";
 import type { AlertRulesTemplate } from "@/lib/alert-rules";
 import type { SemaforoDetails } from "@/lib/types";
 import type { ForecastHour } from "@/lib/types";
