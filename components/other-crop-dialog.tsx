@@ -41,7 +41,7 @@ export function OtherCropDialog({ districtId }: { districtId: string }) {
       </button>
       <dialog
         ref={dialogRef}
-        className="w-[min(28rem,calc(100%-2rem))] rounded-2xl border-0 bg-snow p-0 text-ink shadow-[var(--shadow)] backdrop:bg-[rgb(0_84_12_/_0.45)]"
+        className="w-[min(28rem,calc(100%-2rem))] rounded-2xl border-0 bg-card p-0 text-ink shadow-[var(--shadow-card)] backdrop:bg-[rgb(20_48_27_/_0.4)]"
         aria-labelledby="otro-cultivo-title"
       >
         <form onSubmit={submit} className="flex flex-col gap-4 p-5">
@@ -80,7 +80,7 @@ export function OtherCropDialog({ districtId }: { districtId: string }) {
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-brand-green-900 px-3 py-2 text-sm font-extrabold text-snow disabled:opacity-60"
+              className="rounded-xl bg-brand-green-900 px-3 py-2 text-sm font-extrabold text-white disabled:opacity-60"
               disabled={status === "saving"}
             >
               {status === "saving" ? "Guardando…" : "Enviar sugerencia"}

@@ -41,49 +41,45 @@ export function HourlyChart({ hours }: { hours: HourPoint[] }) {
 
   return (
     <figure className="m-0">
-      <div className="h-64 w-full sm:h-72">
+      <div className="h-72 w-full sm:h-80">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <CartesianGrid stroke="#d5e0d4" strokeDasharray="3 3" />
+            <CartesianGrid stroke="#ECE6D8" strokeDasharray="3 3" />
             {frostBands.map((band) => (
               <ReferenceArea key={`f-${band.x1}-${band.x2}`} x1={band.x1} x2={band.x2} yAxisId="t" fill="#d93025" fillOpacity={0.12} />
             ))}
             {pathogenBands.map((band) => (
               <ReferenceArea key={`p-${band.x1}-${band.x2}`} x1={band.x1} x2={band.x2} yAxisId="t" fill="#0078cc" fillOpacity={0.12} />
             ))}
-            <XAxis dataKey="key" tickFormatter={(v) => data[Number(v)]?.hour ?? ""} interval="preserveStartEnd" minTickGap={28} tick={{ fill: "#2a4a2e", fontSize: 11 }} />
-            <YAxis yAxisId="t" tick={{ fill: "#00540c", fontSize: 11 }} width={36} />
-            <YAxis yAxisId="rh" orientation="right" domain={[0, 100]} tick={{ fill: "#0078cc", fontSize: 11 }} width={32} />
+            <XAxis
+              dataKey="key"
+              tickFormatter={(v) => data[Number(v)]?.hour ?? ""}
+              interval="preserveStartEnd"
+              minTickGap={28}
+              tick={{ fill: "#5B6B5E", fontSize: 11, fontFamily: "inherit" }}
+            />
+            <YAxis yAxisId="t" tick={{ fill: "#14301B", fontSize: 11, fontFamily: "inherit" }} width={36} />
+            <YAxis yAxisId="rh" orientation="right" domain={[0, 100]} tick={{ fill: "#0078CC", fontSize: 11, fontFamily: "inherit" }} width={32} />
             <Tooltip
               formatter={(value, name) => [
-                typeof value === "number" ? value.toFixed(1).replace(".", ",") : String(value ?? ""),
+                typeof value === "number"
+                  ? name === "Humedad (%)"
+                    ? `${Math.round(value)} %`
+                    : `${Math.round(value)} °C`
+                  : String(value ?? ""),
                 String(name),
               ]}
               labelFormatter={(label) => {
                 const row = data[Number(label)];
-                return row ? `${row.hour} hora Perú` : "";
+                return row ? row.hour : "";
               }}
             />
             <Legend />
-            <Line yAxisId="t" type="monotone" dataKey="t" name="T (°C)" stroke="#00540c" strokeWidth={2.4} dot={false} />
-            <Line yAxisId="rh" type="monotone" dataKey="rh" name="Humedad (%)" stroke="#0078cc" strokeWidth={2.4} dot={false} />
-            <Line
-              yAxisId="t"
-              type="monotone"
-              dataKey="tRef"
-              name="Ref. 27 km"
-              stroke="#8aa08c"
-              strokeWidth={1.5}
-              strokeDasharray="5 4"
-              dot={false}
-              connectNulls
-            />
+            <Line yAxisId="t" type="monotone" dataKey="t" name="Temperatura (°C)" stroke="#00540C" strokeWidth={2.4} dot={false} />
+            <Line yAxisId="rh" type="monotone" dataKey="rh" name="Humedad (%)" stroke="#0078CC" strokeWidth={2.4} dot={false} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>
-      <figcaption className="mt-2 text-xs font-semibold text-ink-soft">
-        Sombra roja: madrugada bajo el umbral de helada. Sombra azul: hora favorable al patógeno. Horas en Perú.
-      </figcaption>
     </figure>
   );
 }

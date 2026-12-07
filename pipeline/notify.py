@@ -41,19 +41,19 @@ def template_message(district_name: str, details: dict[str, Any]) -> str:
     s1 = details["s1"]
     s2 = details["s2"]
     top = highest_level(s1["level"], s2["level"])
-    canopy = "" if s1.get("t_canopy") is None else f" (dosel {float(s1['t_canopy']):.1f} °C)"
+    canopy = "" if s1.get("t_canopy") is None else f" (en las hojas {round(float(s1['t_canopy']))} °C)"
     lines = [
         f"{EMOJI[top]} AgroKallpa · {district_name} · {details['crop_name']}",
         (
-            f"Helada: mínima esperada {float(s1['t_min_2m']):.1f} °C a las {s1['t_min_hour_pe']}"
+            f"Helada: lo más frío {round(float(s1['t_min_2m']))} °C a las {s1['t_min_hour_pe']}"
             f"{canopy}. Viento: {str(s1['wind_label']).lower()}."
         ),
     ]
     if s1.get("clear_sky"):
-        lines.append("Cielo despejado: mayor probabilidad de helada radiativa.")
-    lines.append(f"{s2['pathogen']}: {s2['streak_hours']} h seguidas favorables ({S2_WORD[s2['level']]}).")
+        lines.append("Cielo despejado: más chance de helada radiativa.")
+    lines.append(f"{s2['pathogen']}: {s2['streak_hours']} h seguidas de humedad alta ({S2_WORD[s2['level']]}).")
     if s2.get("rain_flag"):
-        lines.append("Posible lluvia en 24 h: considerar lavado en aplicaciones de contacto.")
+        lines.append("Posible lluvia en 24 h: el producto de contacto se puede lavar.")
     lines.append("Umbrales referenciales. Más info: agrokallpa.vercel.app")
     return "\n".join(lines)
 

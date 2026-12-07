@@ -23,10 +23,10 @@ DETAILS = {
 def test_template_starts_with_highest_emoji():
     text = template_message("Huaraz", DETAILS)
     assert text.startswith("🔴")
-    assert "0.8" in text
+    assert "1 °C" in text  # 0.8 redondeado
     assert "fumig" not in text.lower()
 
 
 def test_validator_rejects_invented_number():
-    text = template_message("Huaraz", DETAILS).replace("0.8", "9.9")
+    text = template_message("Huaraz", DETAILS).replace("1 °C", "9 °C", 1)
     assert validate_alert_text(text, DETAILS, "rojo") is False

@@ -9,25 +9,34 @@ export function highestLevel(s1: Level, s2: Level): Level {
 }
 
 function fmt(value: number) {
-  return value.toFixed(1);
+  return String(Math.round(value));
+}
+
+function hourLabel(hhmm: string) {
+  const [h] = hhmm.split(":").map(Number);
+  if (!Number.isFinite(h)) return hhmm;
+  if (h === 0) return "12 a. m.";
+  if (h < 12) return `${h} a. m.`;
+  if (h === 12) return "12 p. m.";
+  return `${h - 12} p. m.`;
 }
 
 export function templateMessage(districtName: string, details: SemaforoDetails) {
   const top = highestLevel(details.s1.level, details.s2.level);
   const canopy =
-    details.s1.t_canopy === null ? "" : ` (dosel ${fmt(details.s1.t_canopy)} °C)`;
+    details.s1.t_canopy === null ? "" : ` (en las hojas ${fmt(details.s1.t_canopy)} °C)`;
   const lines = [
     `${EMOJI[top]} AgroKallpa · ${districtName} · ${details.crop_name}`,
-    `Helada: mínima esperada ${fmt(details.s1.t_min_2m)} °C a las ${details.s1.t_min_hour_pe}${canopy}. Viento: ${details.s1.wind_label.toLowerCase()}.`,
+    `Helada: lo más frío ${fmt(details.s1.t_min_2m)} °C a las ${hourLabel(details.s1.t_min_hour_pe)}${canopy}. Viento: ${details.s1.wind_label.toLowerCase()}.`,
   ];
   if (details.s1.clear_sky) {
-    lines.push("Cielo despejado: mayor probabilidad de helada radiativa.");
+    lines.push("Cielo despejado: más chance de helada radiativa.");
   }
   lines.push(
-    `${details.s2.pathogen}: ${details.s2.streak_hours} h seguidas favorables (${S2_WORD[details.s2.level]}).`,
+    `${details.s2.pathogen}: ${details.s2.streak_hours} h seguidas de humedad alta (${S2_WORD[details.s2.level]}).`,
   );
   if (details.s2.rain_flag) {
-    lines.push("Posible lluvia en 24 h: considerar lavado en aplicaciones de contacto.");
+    lines.push("Posible lluvia en 24 h: el producto de contacto se puede lavar.");
   }
   lines.push("Umbrales referenciales. Más info: agrokallpa.vercel.app");
   return lines.join("\n");

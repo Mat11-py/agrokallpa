@@ -54,7 +54,7 @@ python pipeline/run_pipeline.py
 
 ## App y bot
 
-- App: pendiente de despliegue en Vercel
+- App: `https://agrokallpa.vercel.app`
 - Bot: `https://t.me/AgroKallpaBot`
 
 ## Limitaciones

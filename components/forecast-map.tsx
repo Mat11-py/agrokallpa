@@ -78,6 +78,11 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       style: "https://tiles.openfreemap.org/styles/positron",
       center: [-77.57, -9.33],
       zoom: 8.1,
+      maxZoom: 11,
+      maxBounds: [
+        [-78.08, -10.31],
+        [-77.05, -8.35],
+      ],
       attributionControl: { compact: true },
     });
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
@@ -115,9 +120,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
           `Humedad ${sampleBilinear(rh, current.meta.fields.rh.shape, idx.row, idx.col, hourNow).toFixed(0)} %`,
           `Viento ${sampleBilinear(wind, current.meta.fields.wind_speed.shape, idx.row, idx.col, hourNow).toFixed(1).replace(".", ",")} m/s`,
           `Mínima nocturna ${sampleBilinear(tmin, current.meta.fields.tmin_night.shape, idx.row, idx.col).toFixed(1).replace(".", ",")} °C`,
-          elev === null
-            ? "Elevación promedio de la zona (celda 3 km): no viene en esta grilla"
-            : `Elevación promedio de la zona (celda 3 km): ${Math.round(elev)} m`,
+          elev === null ? "Altitud: sin dato" : `Altitud: ${Math.round(elev)} m`,
         ].join(" · "),
       );
     });
@@ -125,6 +128,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       const el = document.createElement("button");
       el.type = "button";
       el.className = "map-pin";
+      el.dataset.district = district.id;
       el.textContent = district.name;
       el.setAttribute("aria-label", `Elegir ${district.name}`);
       el.addEventListener("click", (ev) => {
@@ -179,12 +183,18 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
     for (let y = 0; y < cssH; y += step) {
       for (let x = 0; x < cssW; x += step) {
         const lngLat = map.unproject([x, y]);
-        if (lngLat.lat < b.lat_min || lngLat.lat > b.lat_max || lngLat.lng < b.lon_min || lngLat.lng > b.lon_max) {
-          continue;
+        const outside =
+          lngLat.lat < b.lat_min || lngLat.lat > b.lat_max || lngLat.lng < b.lon_min || lngLat.lng > b.lon_max;
+        let r = 251;
+        let g = 248;
+        let bl = 241;
+        let a = outside ? 210 : 0;
+        if (!outside) {
+          const idx = gridIndex(current, lngLat.lat, lngLat.lng);
+          const value = sampleBilinear(field, spec.shape, idx.row, idx.col, hourNow);
+          [r, g, bl] = colorFor(fieldName, value, min, max);
+          a = 178;
         }
-        const idx = gridIndex(current, lngLat.lat, lngLat.lng);
-        const value = sampleBilinear(field, spec.shape, idx.row, idx.col, hourNow);
-        const [r, g, bl] = colorFor(fieldName, value, min, max);
         for (let dy = 0; dy < step; dy++) {
           for (let dx = 0; dx < step; dx++) {
             const px = Math.round((x + dx) * dpr);
@@ -194,7 +204,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
             image.data[o] = r;
             image.data[o + 1] = g;
             image.data[o + 2] = bl;
-            image.data[o + 3] = 166;
+            image.data[o + 3] = a;
           }
         }
       }
@@ -230,6 +240,17 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
   }, [grid, hour, variable]);
 
   useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const host = map.getContainer();
+    host.querySelectorAll<HTMLButtonElement>(".map-pin").forEach((el) => {
+      el.classList.toggle("is-active", el.dataset.district === selectedDistrict);
+    });
+    const active = DISTRICTS.find((d) => d.id === selectedDistrict);
+    if (active) map.easeTo({ center: [active.lon, active.lat], duration: 450 });
+  }, [selectedDistrict]);
+
+  useEffect(() => {
     if (!playing || !grid) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setPlaying(false);
@@ -253,10 +274,10 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
           <button
             key={item}
             type="button"
-            className={`rounded-lg border px-2 py-1.5 text-xs font-extrabold sm:text-sm ${
+            className={`rounded-xl border px-2 py-1.5 text-xs font-extrabold transition-colors duration-150 sm:text-sm ${
               item === variable
-                ? "border-brand-green-900 bg-brand-green-900 text-snow"
-                : "border-[color:color-mix(in_srgb,var(--brand-green-900)_28%,white)] bg-snow"
+                ? "border-brand-lime-500 bg-brand-lime-soft text-brand-green-900"
+                : "border-card-border bg-card text-ink"
             }`}
             aria-pressed={item === variable}
             onClick={() => setVariable(item)}
@@ -265,12 +286,10 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
           </button>
         ))}
       </div>
-      <div className="relative mt-3 min-h-72 overflow-hidden bg-[color:color-mix(in_srgb,var(--brand-blue-700)_8%,var(--snow))]">
-        <div ref={hostRef} className="h-80 w-full sm:h-[28rem]" />
+      <div className="relative mt-3 min-h-72 overflow-hidden rounded-2xl bg-cream">
+        <div ref={hostRef} className="h-[70vh] min-h-[420px] w-full" />
         <canvas ref={canvasRef} className="pointer-events-none absolute inset-0" />
-        {!grid && !error ? (
-          <p className="absolute inset-x-0 top-3 text-center text-sm font-bold">Cargando mapa a 3 km…</p>
-        ) : null}
+        {!grid && !error ? <div className="skeleton absolute inset-0" aria-label="Cargando mapa" /> : null}
       </div>
       {error ? <p className="mt-2 text-sm font-bold">{error}</p> : null}
       {range ? (
@@ -292,21 +311,31 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         </div>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" className="rounded-lg border border-brand-green-900 px-3 py-2 text-sm font-extrabold" onClick={() => setHour((h) => Math.max(0, h - 1))}>
+        <button type="button" className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold" onClick={() => setHour((h) => Math.max(0, h - 1))}>
           Hora anterior
         </button>
-        <button type="button" className="rounded-lg bg-brand-green-900 px-3 py-2 text-sm font-extrabold text-snow" onClick={() => setPlaying((v) => !v)}>
+        <button type="button" className="rounded-xl bg-brand-green-900 px-3 py-2 text-sm font-extrabold text-white" onClick={() => setPlaying((v) => !v)}>
           {playing ? "Pausar" : "Reproducir 72 h"}
         </button>
         <button
           type="button"
-          className="rounded-lg border border-brand-green-900 px-3 py-2 text-sm font-extrabold"
+          className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold"
           onClick={() => setHour((h) => (hours.length ? Math.min(hours.length - 1, h + 1) : h))}
         >
           Hora siguiente
         </button>
+        <button
+          type="button"
+          className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
+          onClick={() => {
+            const active = DISTRICTS.find((d) => d.id === selectedDistrict);
+            if (active && mapRef.current) mapRef.current.easeTo({ center: [active.lon, active.lat], zoom: 9.2, duration: 500 });
+          }}
+        >
+          Centrar en mi chacra
+        </button>
         <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs font-bold">
-          {stamp ? `${formatHourPe(isoFromStamp(stamp))} hora Perú` : "Hora"}
+          {stamp ? `${formatHourPe(isoFromStamp(stamp))}` : "Hora"}
           <input
             type="range"
             min={0}
@@ -317,9 +346,9 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
           />
         </label>
       </div>
-      {popup ? <p className="mt-2 bg-snow px-3 py-2 text-sm font-semibold">{popup}</p> : null}
+      {popup ? <p className="card mt-2 px-3 py-2 text-sm font-semibold">{popup}</p> : null}
       <p className="mt-2 text-xs text-ink-soft">
-        Contorno del modelo a 3 km. Distrito activo: {DISTRICTS.find((d) => d.id === selectedDistrict)?.name}. Toca un marcador para cambiar el Paso 1.
+        Distrito activo: {DISTRICTS.find((d) => d.id === selectedDistrict)?.name}. Toca un pueblo para ver su pronóstico.
       </p>
     </div>
   );

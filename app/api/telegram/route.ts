@@ -27,7 +27,9 @@ export async function POST(request: Request) {
     const update = await request.json();
     await bot.handleUpdate(update);
     return Response.json({ ok: true });
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "error";
+    console.error("telegram webhook", message);
     return new Response("error", { status: 500 });
   }
 }
