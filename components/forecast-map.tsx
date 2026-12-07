@@ -681,30 +681,38 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       </div>
 
       <div className="absolute right-3 top-3 z-20 rounded-xl bg-card/95 p-2.5 shadow-sm">
-        <p className="mb-1 text-center text-xs font-extrabold text-ink">{MAP_UNIT[variable]}</p>
-        <div className="flex items-stretch gap-2">
-          <div className="flex flex-col items-center gap-1">
-            <span className="text-[11px] font-extrabold text-ink-soft">{MAP_LEGEND_ENDS[variable].top}</span>
-            <div
-              className="w-3.5 rounded-full"
-              style={{
-                height: 240,
-                background: `linear-gradient(to top, ${legend
-                  .map((v) => {
-                    const [r, g, b] = colorFor(variable, v, range.min, range.max);
-                    return `rgb(${r},${g},${b})`;
-                  })
-                  .join(",")})`,
-              }}
-            />
-            <span className="text-[11px] font-extrabold text-ink-soft">{MAP_LEGEND_ENDS[variable].bottom}</span>
-          </div>
-          <div className="flex flex-col justify-between py-6 text-xs font-extrabold tabular-nums text-ink" style={{ height: 240 + 28 }}>
-            {[...legend].reverse().map((v) => (
-              <span key={v}>{Math.round(v)}</span>
+        <p className="mb-1.5 text-center text-xs font-extrabold text-ink">{MAP_UNIT[variable]}</p>
+        <p className="mb-1 text-center text-[11px] font-extrabold leading-none text-ink-soft">
+          {MAP_LEGEND_ENDS[variable].top}
+        </p>
+        <div className="flex items-stretch gap-1.5">
+          <div
+            className="w-3.5 shrink-0 rounded-full"
+            style={{
+              height: 240,
+              background: `linear-gradient(to top, ${legend
+                .map((v) => {
+                  const [r, g, b] = colorFor(variable, v, range.min, range.max);
+                  return `rgb(${r},${g},${b})`;
+                })
+                .join(",")})`,
+            }}
+          />
+          <div className="relative w-8 shrink-0" style={{ height: 240 }} aria-hidden="true">
+            {[...legend].reverse().map((v, i, arr) => (
+              <span
+                key={`${variable}-${v}`}
+                className="absolute right-0 -translate-y-1/2 text-right text-xs font-extrabold tabular-nums leading-none text-ink"
+                style={{ top: `${(i / Math.max(1, arr.length - 1)) * 100}%` }}
+              >
+                {Math.round(v)}
+              </span>
             ))}
           </div>
         </div>
+        <p className="mt-1 text-center text-[11px] font-extrabold leading-none text-ink-soft">
+          {MAP_LEGEND_ENDS[variable].bottom}
+        </p>
       </div>
 
       {compareOn ? (
