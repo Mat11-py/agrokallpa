@@ -1,4 +1,4 @@
--- BORRADOR Fase 3 — NO aplicar hasta confirmación de Mateo.
+-- Aplicada 2026-12-07 (confirmación Mateo).
 -- Extiende alert_prefs para modo personalizado + rules_json.
 
 alter table public.alert_prefs

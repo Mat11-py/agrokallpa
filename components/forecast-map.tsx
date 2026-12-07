@@ -7,12 +7,11 @@ setWorkerUrl("/maplibre-gl-worker.mjs");
 import "maplibre-gl/dist/maplibre-gl.css";
 import { DISTRICTS } from "@/lib/districts";
 import { decodeGrid, gridIndex, sampleHourBlend, type DecodedGrid } from "@/lib/grid";
-import { HelpTip } from "@/components/help-tip";
 import {
   colorFor,
   formatMapValue,
   legendValues,
-  MAP_HELP_TERM,
+  MAP_BLURB,
   MAP_LABEL,
   MAP_LEGEND_ENDS,
   MAP_UNIT,
@@ -628,7 +627,6 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
             }}
           >
             {MAP_LABEL[item.id]}
-            <HelpTip term={MAP_HELP_TERM[item.id]} />
           </button>
         ))}
         <button
@@ -643,7 +641,6 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
           }}
         >
           Antes y ahora
-          <HelpTip term={MAP_HELP_TERM.compare} />
         </button>
         <button
           type="button"
@@ -657,15 +654,15 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         </button>
       </div>
 
-      <div className="absolute right-3 top-3 z-20 rounded-xl bg-card/95 p-2.5 shadow-sm">
-        <p className="mb-1 text-center text-xs font-extrabold text-ink">{MAP_UNIT[variable]}</p>
-        <div className="flex items-stretch gap-2">
+      <div className="absolute right-3 top-3 z-20 w-[7.5rem] rounded-xl bg-card/95 p-2.5 shadow-sm sm:w-36">
+        <p className="text-center text-xs font-extrabold text-ink">{MAP_UNIT[variable]}</p>
+        <div className="mt-1 flex items-stretch justify-center gap-2">
           <div className="flex flex-col items-center gap-1">
             <span className="text-[11px] font-extrabold text-ink-soft">{MAP_LEGEND_ENDS[variable].top}</span>
             <div
               className="w-3.5 rounded-full"
               style={{
-                height: 240,
+                height: 200,
                 background: `linear-gradient(to top, ${legend
                   .map((v) => {
                     const [r, g, b] = colorFor(variable, v, range.min, range.max);
@@ -676,12 +673,21 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
             />
             <span className="text-[11px] font-extrabold text-ink-soft">{MAP_LEGEND_ENDS[variable].bottom}</span>
           </div>
-          <div className="flex flex-col justify-between py-6 text-xs font-extrabold tabular-nums text-ink" style={{ height: 240 + 28 }}>
+          <div className="flex flex-col justify-between py-5 text-xs font-extrabold tabular-nums text-ink" style={{ height: 200 + 24 }}>
             {[...legend].reverse().map((v) => (
               <span key={v}>{Math.round(v)}</span>
             ))}
           </div>
         </div>
+      </div>
+
+      <div className="pointer-events-none absolute bottom-24 left-3 z-20 max-w-[15.5rem] rounded-xl border border-white/70 bg-[#14301B]/92 px-3 py-2.5 text-white shadow-sm sm:bottom-28 sm:max-w-xs">
+        <p className="text-xs font-extrabold tracking-wide">
+          {compareOn ? "Antes y ahora" : MAP_LABEL[variable]}
+        </p>
+        <p className="mt-1 text-sm leading-snug text-white/90">
+          {compareOn ? MAP_BLURB.compare : MAP_BLURB[variable]}
+        </p>
       </div>
 
       {compareOn ? (

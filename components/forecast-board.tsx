@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useFarm } from "@/components/farm-provider";
 import { ForecastScene, SkyIcon } from "@/components/forecast-scene";
-import { HelpTip } from "@/components/help-tip";
 import { FrostThermometer, FungusBar } from "@/components/risk-gauges";
 import { CROP_THRESHOLDS } from "@/lib/crop-thresholds";
 import { getCrop } from "@/lib/crops";
@@ -634,10 +633,7 @@ export function ForecastBoard() {
           />
 
           <section className="card order-4 min-w-0 space-y-5 p-4" aria-label="Riesgo para tu cultivo">
-            <div className="flex items-center gap-1.5">
-              <h2 className="text-base font-extrabold">Riesgo para tu {th.shortName}</h2>
-              <HelpTip term="en-las-hojas" label="Por qué miramos las hojas" />
-            </div>
+            <h2 className="text-base font-extrabold">Riesgo para tu {th.shortName}</h2>
             <FrostThermometer leafTempC={coldestLeaf} cropId={crop.id} level={frostLevel} />
             <FungusBar streakHours={win.hours.length ? summary.streakHours : 0} cropId={crop.id} level={fungusLevel} pathogen={crop.pathogen} />
           </section>

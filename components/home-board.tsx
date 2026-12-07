@@ -8,7 +8,7 @@ import { IconFrost, IconLeaf, LevelIcon } from "@/components/icons";
 import { FrostThermometer, FungusBar } from "@/components/risk-gauges";
 import { frostAdvice, heroPhrase, pathogenAdvice, topLevel } from "@/lib/farm-copy";
 import { dayKeyPe, dayLabelPe, formatHourAmPm, formatTempC } from "@/lib/format";
-import { SEMAFORO_LABEL, levelHelpTerm, pathogenTerm } from "@/lib/glossary";
+import { GLOSSARY, SEMAFORO_LABEL, pathogenTerm } from "@/lib/glossary";
 import { getCrop } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
 
@@ -56,10 +56,6 @@ export function HomeBoard() {
             <p className={`level-chip level-${top}`}>
               <LevelIcon level={top} className="h-5 w-5" />
               {SEMAFORO_LABEL[top]}
-              <HelpTip
-                term={levelHelpTerm(top === details.s2.level && RANK(details.s2.level) > RANK(details.s1.level) ? "hongo" : "helada", top)}
-                className="ml-1"
-              />
             </p>
             <div className="mt-3 flex items-start gap-2 sm:block">
               <h1 className="min-w-0 flex-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{heroPhrase(district.name, details)}</h1>
@@ -99,21 +95,16 @@ export function HomeBoard() {
             <p className={`level-chip level-${details.s1.level}`}>
               <LevelIcon level={details.s1.level} className="h-4 w-4" />
               {SEMAFORO_LABEL[details.s1.level]}
-              <HelpTip term={levelHelpTerm("helada", details.s1.level)} className="ml-1" />
             </p>
           </div>
           <dl className="mt-4 space-y-2">
-            <div>
-              <dt className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-ink-soft">
-                Lo más frío del aire <HelpTip term="lo-mas-frio" />
-              </dt>
+            <div title={GLOSSARY["lo-mas-frio"]}>
+              <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">Lo más frío del aire</dt>
               <dd className="text-2xl font-extrabold">{formatTempC(details.s1.t_min_2m)}</dd>
             </div>
             {details.s1.t_canopy !== null ? (
-              <div>
-                <dt className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-ink-soft">
-                  En las hojas <HelpTip term="en-las-hojas" />
-                </dt>
+              <div title={GLOSSARY["en-las-hojas"]}>
+                <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">En las hojas</dt>
                 <dd className="text-lg font-extrabold">{formatTempC(details.s1.t_canopy)}</dd>
               </div>
             ) : null}
@@ -137,14 +128,13 @@ export function HomeBoard() {
                 {details.s2.pathogen}
                 <HelpTip term={pathogenTerm(details.s2.pathogen)} />
               </h2>
-              <p className="mt-1 flex items-center gap-1 text-sm text-ink-soft">
-                Humedad alta en los próximos 3 días <HelpTip term="humedad-alta" />
+              <p className="mt-1 text-sm text-ink-soft" title={GLOSSARY["humedad-alta"]}>
+                Humedad alta en los próximos 3 días
               </p>
             </div>
             <p className={`level-chip level-${details.s2.level}`}>
               <LevelIcon level={details.s2.level} className="h-4 w-4" />
               {SEMAFORO_LABEL[details.s2.level]}
-              <HelpTip term={levelHelpTerm("hongo", details.s2.level)} className="ml-1" />
             </p>
           </div>
           <div className="mt-4">

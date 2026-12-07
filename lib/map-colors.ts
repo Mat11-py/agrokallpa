@@ -64,6 +64,15 @@ export const MAP_HELP_TERM: Record<MapVariable | "compare", "temperatura" | "hum
   compare: "comparar",
 };
 
+/** Texto corto para la leyenda del mapa (sin burbujas ⓘ). */
+export const MAP_BLURB: Record<MapVariable | "compare", string> = {
+  t_c: "Qué tan caliente o frío estará el aire a la hora elegida.",
+  rh: "Cuánta agua hay en el aire. Azul fuerte: muy húmedo.",
+  wind_speed: "Qué tan fuerte sopla. Las líneas blancas muestran la dirección.",
+  tmin_night: "La temperatura más baja de la próxima noche. Azul y morado: riesgo de helada.",
+  compare: "Izquierda: pronóstico mundial. Derecha: el nuestro a 3 km. Mueve la barra.",
+};
+
 export const MAP_UNIT: Record<MapVariable, string> = {
   t_c: "°C",
   rh: "%",
