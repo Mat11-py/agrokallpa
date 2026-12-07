@@ -359,11 +359,14 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       el.classList.toggle("is-active", id === selectedDistrict);
       if (!district || !current || !field || !spec) {
         el.textContent = district?.name ?? id;
+        el.setAttribute("aria-label", `Elegir ${district?.name ?? id}`);
         return;
       }
       const idx = gridIndex(current, district.lat, district.lon);
       const value = sampleBilinear(field, spec.shape, idx.row, idx.col, hourNow);
-      el.textContent = `${district.name} ${formatMapValue(fieldName, value)}`;
+      const label = `${district.name} ${formatMapValue(fieldName, value)}`;
+      el.textContent = label;
+      el.setAttribute("aria-label", `Elegir ${label}`);
     });
   }
 
