@@ -492,6 +492,10 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
   const dayMarks = hours
     .map((h, i) => ({ i, label: dayLabel(h) }))
     .filter((m, idx, arr) => idx === 0 || m.label !== arr[idx - 1].label);
+  const nightSlots = hours.map((h) => {
+    const peHour = (Number(h.slice(8, 10)) - 5 + 24) % 24;
+    return peHour >= 18 || peHour < 6;
+  });
 
   return (
     <div>
@@ -603,6 +607,18 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
             </button>
           ))}
         </div>
+        {hours.length ? (
+          <div className="mb-1 flex h-2 overflow-hidden rounded-full border border-card-border" aria-hidden>
+            {nightSlots.map((isNight, i) => (
+              <span
+                key={hours[i]}
+                className={`min-w-0 flex-1 ${isNight ? "bg-brand-green-900/25" : "bg-brand-lime-soft"} ${
+                  i === hour ? "outline outline-2 outline-brand-lime-500" : ""
+                }`}
+              />
+            ))}
+          </div>
+        ) : null}
         <label className="flex flex-col gap-1 text-xs font-bold">
           {stamp ? `${formatHourPe(isoFromStamp(stamp))}` : "Hora"}
           <input
