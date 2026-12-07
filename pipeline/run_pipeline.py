@@ -37,6 +37,44 @@ def log(message: str) -> None:
     print(message, flush=True)
 
 
+def smooth_hour_spikes(
+    pred: np.ndarray,
+    times: np.ndarray,
+    channel: int = 1,
+    min_jump_k: float = 3.0,
+) -> np.ndarray:
+    """Corrige picos aislados en una hora (p. ej. 00 UTC) sin tocar v8_inference.
+
+    Si T[h] se aparta ≥ min_jump_k del promedio de sus vecinos y esos vecinos
+    están cerca entre sí, reemplaza T[h] por la interpolación lineal.
+    """
+    out = np.array(pred, copy=True, dtype=np.float32)
+    stamps = [str(t) for t in times]
+    n = len(stamps)
+    if n < 3:
+        return out
+    field = out[..., channel]
+    fixed = 0
+    for i in range(1, n - 1):
+        # El artefacto observado cae siempre en 00 UTC (19:00 hora Perú).
+        if not stamps[i].endswith("00"):
+            continue
+        prev = field[i - 1]
+        cur = field[i]
+        nxt = field[i + 1]
+        expected = 0.5 * (prev + nxt)
+        jump = np.abs(cur - expected)
+        neighbor_gap = np.abs(prev - nxt)
+        mask = (jump >= min_jump_k) & (neighbor_gap < jump)
+        if not np.any(mask):
+            continue
+        field[i] = np.where(mask, expected, cur)
+        fixed += int(np.count_nonzero(mask))
+    if fixed:
+        log(f"suavizado: {fixed} celdas con pico aislado a las 00 UTC")
+    return out
+
+
 def gfs_cycle(now: datetime) -> datetime:
     hour = (now.hour // 6) * 6
     return now.replace(hour=hour, minute=0, second=0, microsecond=0)
@@ -190,6 +228,7 @@ def run(local_only: bool = False) -> int:
         weights = resolve_weights()
         art = torch.load(weights, map_location="cpu", weights_only=False)
         pred_all = v8.infer(gfs["X"], gfs["times"], art, device="cpu")
+        pred_all = smooth_hour_spikes(pred_all, gfs["times"], channel=1, min_jump_k=3.0)
         OUT_DIR.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(OUT_DIR / "pred.npz", pred=pred_all, times=gfs["times"])
         t0 = stage("inferencia", t0)
