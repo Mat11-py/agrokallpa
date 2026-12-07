@@ -195,8 +195,9 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
 
   useEffect(() => {
     if (!hostRef.current || mapRef.current) return;
+    const host = hostRef.current;
     const map = new Map({
-      container: hostRef.current,
+      container: host,
       style: "https://tiles.openfreemap.org/styles/positron",
       center: [-77.57, -9.33],
       zoom: 8.2,
@@ -210,7 +211,21 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
     mapRef.current = map;
 
+    const ro = new ResizeObserver(() => {
+      map.resize();
+    });
+    ro.observe(host);
+
     map.on("load", () => {
+      map.fitBounds(
+        [
+          [-78.033, -10.264],
+          [-77.104, -8.403],
+        ],
+        { padding: 24, duration: 0 },
+      );
+      map.resize();
+
       map.addSource("terrain-dem", {
         type: "raster-dem",
         tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
@@ -223,7 +238,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         type: "hillshade",
         source: "terrain-dem",
         paint: {
-          "hillshade-exaggeration": 0.3,
+          "hillshade-exaggeration": 0.15,
           "hillshade-shadow-color": "#14301B",
           "hillshade-highlight-color": "#ffffff",
           "hillshade-accent-color": "#5B6B5E",
@@ -258,20 +273,6 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
           }
         }
       });
-
-      if (!map.getSource("ak-boundaries")) {
-        map.addSource("ak-boundaries", { type: "geojson", data: "/map-boundaries.geojson" });
-        map.addLayer({
-          id: "ak-boundaries-line",
-          type: "line",
-          source: "ak-boundaries",
-          paint: {
-            "line-color": ["match", ["get", "kind"], "river", "#B8D9F0", "#FFFFFF"],
-            "line-width": ["match", ["get", "kind"], "river", 1.2, 0.8],
-            "line-opacity": 0.65,
-          },
-        });
-      }
 
       map.addSource("ak-towns", { type: "geojson", data: townsGeoJson(null, "t_c", 0, selectedDistrict) });
       map.addLayer({
@@ -383,6 +384,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
 
     return () => {
       cancelAnimationFrame(rafRef.current);
+      ro.disconnect();
       map.remove();
       mapRef.current = null;
     };
@@ -520,9 +522,60 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
     .map((h, i) => ({ i, label: dayLabel(h) }))
     .filter((m, idx, arr) => idx === 0 || m.label !== arr[idx - 1].label);
 
+  function peruHourOf(stampUtc: string) {
+    return Number(
+      new Intl.DateTimeFormat("en-GB", { timeZone: "America/Lima", hour: "2-digit", hour12: false }).format(
+        new Date(isoFromStamp(stampUtc)),
+      ),
+    );
+  }
+
+  function jumpToHour(predicate: (stampUtc: string, index: number) => boolean) {
+    if (!hours.length) return;
+    const idx = hours.findIndex(predicate);
+    if (idx >= 0) {
+      setPlaying(false);
+      setHour(idx);
+    }
+  }
+
+  function jumpNow() {
+    if (!hours.length) return;
+    const now = Date.now();
+    let best = 0;
+    let bestDist = Infinity;
+    hours.forEach((h, i) => {
+      const dist = Math.abs(new Date(isoFromStamp(h)).getTime() - now);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    });
+    setPlaying(false);
+    setHour(best);
+  }
+
+  function jumpColdest() {
+    const current = gridRef.current;
+    if (!current?.fields.t_c || !hours.length) return;
+    const active = DISTRICTS.find((d) => d.id === selectedDistrict) ?? DISTRICTS[0];
+    const idx = gridIndex(current, active.lat, active.lon);
+    let best = 0;
+    let bestT = Infinity;
+    hours.forEach((_, i) => {
+      const t = sampleHourBlend(current.fields.t_c!, current.meta.fields.t_c.shape, idx.row, idx.col, i);
+      if (t < bestT) {
+        bestT = t;
+        best = i;
+      }
+    });
+    setPlaying(false);
+    setHour(best);
+  }
+
   return (
     <div className="map-fullscreen relative overflow-hidden bg-[#d8d8d8]">
-      <div ref={hostRef} className="absolute inset-0" />
+      <div ref={hostRef} className="absolute inset-0" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
       <canvas ref={windRef} className="pointer-events-none absolute inset-0 z-[1]" />
 
       {hover ? (
@@ -578,23 +631,25 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         </button>
       </div>
 
-      <div className="absolute right-3 top-3 z-20 w-14 rounded-xl bg-card/95 p-2 shadow-sm">
-        <p className="text-center text-[10px] font-extrabold text-ink-soft">{MAP_UNIT[variable]}</p>
-        <div
-          className="mx-auto mt-1 h-40 w-3 rounded-full"
-          style={{
-            background: `linear-gradient(to top, ${legend
-              .map((v) => {
-                const [r, g, b] = colorFor(variable, v, range.min, range.max);
-                return `rgb(${r},${g},${b})`;
-              })
-              .join(",")})`,
-          }}
-        />
-        <div className="mt-1 flex flex-col justify-between gap-0.5 text-[9px] font-bold text-ink-soft">
-          <span>{Math.round(range.max)}</span>
-          <span>{Math.round((range.min + range.max) / 2)}</span>
-          <span>{Math.round(range.min)}</span>
+      <div className="absolute right-3 top-3 z-20 rounded-xl bg-card/95 p-2 shadow-sm">
+        <p className="mb-1 text-center text-[10px] font-extrabold text-ink-soft">{MAP_UNIT[variable]}</p>
+        <div className="flex items-stretch gap-1.5">
+          <div
+            className="h-40 w-3 rounded-full"
+            style={{
+              background: `linear-gradient(to top, ${legend
+                .map((v) => {
+                  const [r, g, b] = colorFor(variable, v, range.min, range.max);
+                  return `rgb(${r},${g},${b})`;
+                })
+                .join(",")})`,
+            }}
+          />
+          <div className="flex h-40 flex-col justify-between py-0.5 text-[10px] font-extrabold tabular-nums text-ink">
+            {[...legend].reverse().map((v) => (
+              <span key={v}>{Math.round(v)}</span>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -659,42 +714,114 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         </div>
       ) : null}
 
-      <div className="absolute inset-x-0 bottom-0 z-20 border-t border-card-border bg-card/95 px-3 py-2 backdrop-blur-sm">
+      <div className="map-timeline absolute inset-x-0 bottom-0 z-20 border-t border-card-border bg-card/95 px-3 pt-2 backdrop-blur-sm">
         <div className="mb-1 flex items-center justify-between gap-2 text-[11px] font-extrabold text-ink-soft">
           {dayMarks.map((m) => (
-            <button key={m.i} type="button" className="hover:text-brand-green-900" onClick={() => setHour(m.i)}>
+            <button key={m.i} type="button" className="hover:text-brand-green-900" onClick={() => { setPlaying(false); setHour(m.i); }}>
               {m.label}
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="rounded-lg border border-card-border px-2 py-1.5 text-xs font-extrabold" onClick={() => setHour((h) => Math.max(0, h - 1))}>
-            ‹
-          </button>
-          <button type="button" className="rounded-lg bg-brand-green-900 px-3 py-1.5 text-xs font-extrabold text-white" onClick={() => setPlaying((v) => !v)}>
-            {playing ? "Pausar" : "Reproducir"}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            className="rounded-lg border border-card-border p-1.5 text-ink"
+            onClick={() => setHour((h) => Math.max(0, h - 1))}
+            aria-label="Hora anterior"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
+              <path d="M14.5 6 8.5 12l6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </button>
           <button
             type="button"
-            className="rounded-lg border border-card-border px-2 py-1.5 text-xs font-extrabold"
-            onClick={() => setHour((h) => (hours.length ? Math.min(hours.length - 1, h + 1) : h))}
+            className="rounded-lg border border-card-border p-1.5 text-brand-green-900"
+            onClick={() => setPlaying((v) => !v)}
+            aria-label={playing ? "Pausar" : "Reproducir"}
           >
-            ›
+            {playing ? (
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="5" width="4" height="14" rx="1" />
+                <rect x="14" y="5" width="4" height="14" rx="1" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden="true">
+                <path d="M8 5.5v13l11-6.5-11-6.5Z" />
+              </svg>
+            )}
+          </button>
+          <button
+            type="button"
+            className="rounded-lg border border-card-border p-1.5 text-ink"
+            onClick={() => setHour((h) => (hours.length ? Math.min(hours.length - 1, h + 1) : h))}
+            aria-label="Hora siguiente"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
+              <path d="M9.5 6 15.5 12l-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </button>
           <label className="flex min-w-0 flex-1 flex-col text-[11px] font-bold">
-            {stamp ? formatHourAmPm(isoFromStamp(stamp)) : "Hora"}
-            <input
-              type="range"
-              min={0}
-              max={Math.max(0, hours.length - 1)}
-              value={hour}
-              onChange={(e) => {
-                setPlaying(false);
-                setHour(Number(e.target.value));
-              }}
-              aria-label="Hora del mapa"
-            />
+            <span className="mb-1">{stamp ? formatHourAmPm(isoFromStamp(stamp)) : "Hora"}</span>
+            <span className="relative block h-3 overflow-hidden rounded-full bg-[#ece6d8]">
+              <span className="pointer-events-none absolute inset-0 flex">
+                {hours.map((h, i) => {
+                  const night = [0, 1, 2, 3, 4, 5, 6, 7, 19, 20, 21, 22, 23].includes(peruHourOf(h));
+                  return <span key={h} className={`min-w-0 flex-1 ${night ? "bg-[#cfc8b8]/80" : "bg-transparent"}`} style={{ opacity: i === hour ? 1 : 0.85 }} />;
+                })}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={Math.max(0, hours.length - 1)}
+                value={hour}
+                onChange={(e) => {
+                  setPlaying(false);
+                  setHour(Number(e.target.value));
+                }}
+                aria-label="Hora del mapa"
+                className="absolute inset-0 z-10 h-full w-full appearance-none bg-transparent"
+              />
+            </span>
           </label>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {[
+            { label: "Ahora", go: jumpNow },
+            {
+              label: "Esta noche",
+              go: () => {
+                const today22 = hours.findIndex((h) => dayLabel(h) === "Hoy" && peruHourOf(h) === 22);
+                if (today22 >= 0) {
+                  setPlaying(false);
+                  setHour(today22);
+                  return;
+                }
+                jumpToHour((h) => peruHourOf(h) === 22);
+              },
+            },
+            { label: "Madrugada más fría", go: jumpColdest },
+            {
+              label: "Mañana tarde",
+              go: () => {
+                const idx = hours.findIndex((h) => dayLabel(h) === "Mañana" && peruHourOf(h) === 14);
+                if (idx >= 0) {
+                  setPlaying(false);
+                  setHour(idx);
+                  return;
+                }
+                jumpToHour((h) => peruHourOf(h) === 14);
+              },
+            },
+          ].map((btn) => (
+            <button
+              key={btn.label}
+              type="button"
+              className="rounded-full border border-card-border bg-card px-2.5 py-1 text-[10px] font-extrabold text-ink"
+              onClick={btn.go}
+            >
+              {btn.label}
+            </button>
+          ))}
         </div>
       </div>
 

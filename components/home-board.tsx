@@ -49,18 +49,27 @@ export function HomeBoard() {
     <main id="contenido" className="mx-auto w-full max-w-5xl px-4 py-5 sm:py-8">
       <section className={`card relative overflow-hidden p-5 sm:p-7 hero-${top}`}>
         <CordilleraBg className="pointer-events-none absolute inset-x-0 bottom-0 h-28 w-full opacity-80" />
-        <div className="relative flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-2xl">
+        <div className="relative flex flex-wrap items-start justify-between gap-3 sm:gap-4">
+          <div className="min-w-0 max-w-2xl flex-1">
             <p className={`level-chip level-${top}`}>
               <LevelIcon level={top} className="h-5 w-5" />
               {top === details.s1.level ? LEVEL_LABEL[details.s1.level] : LEVEL_LABEL_S2[details.s2.level]}
             </p>
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">{heroPhrase(district.name, details)}</h1>
+            <div className="mt-3 flex items-start gap-2 sm:block">
+              <h1 className="min-w-0 flex-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{heroPhrase(district.name, details)}</h1>
+              <div className="shrink-0 rounded-xl bg-card/80 p-1.5 sm:hidden">
+                {top === details.s2.level && RANK(details.s2.level) > RANK(details.s1.level) ? (
+                  <IconLeaf className="h-7 w-7 text-semaforo-rojo" />
+                ) : (
+                  <IconFrost className="h-7 w-7 text-brand-blue-700" />
+                )}
+              </div>
+            </div>
             <p className="mt-2 text-sm font-semibold text-ink-soft">
               {district.name} · {crop.name} · {district.elevationM} m
             </p>
           </div>
-          <div className="rounded-2xl bg-card/80 p-3 shadow-[var(--shadow-card)]">
+          <div className="hidden rounded-2xl bg-card/80 p-3 shadow-[var(--shadow-card)] sm:block">
             {top === details.s2.level && RANK(details.s2.level) > RANK(details.s1.level) ? (
               <IconLeaf className="h-14 w-14 text-semaforo-rojo" />
             ) : (

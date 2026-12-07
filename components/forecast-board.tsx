@@ -1,14 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { DayHour } from "@/components/day-hour";
 import { useFarm } from "@/components/farm-provider";
 import { frostAdvice, pathogenAdvice } from "@/lib/farm-copy";
 import { getCrop } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
-import { colorFor, scaleRange } from "@/lib/map-colors";
-import { dayKeyPe, dayLabelPe, formatHourAmPm, formatInt, formatTempC } from "@/lib/format";
+import { dayKeyPe, dayLabelPe, formatHourAmPm, formatTempC, rainPercent } from "@/lib/format";
 import { hourFlags } from "@/lib/shading";
-import { isNightPe } from "@/lib/time";
+import { peruHour } from "@/lib/time";
 import type { ForecastHour, Level } from "@/lib/types";
 
 function windWord(ms: number) {
@@ -18,15 +18,46 @@ function windWord(ms: number) {
   return "fuerte";
 }
 
-function skyIcon(precip: number | null) {
-  if ((precip ?? 0) >= 50) return "Lluvia";
-  if ((precip ?? 0) >= 20) return "Nubes";
-  return "Sol";
+function SkyGlyph({ precip, className }: { precip: number; className?: string }) {
+  if (precip >= 50) {
+    return (
+      <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M7 15h11a3.5 3.5 0 0 0 .2-7 5 5 0 0 0-9.6-1.2A4 4 0 0 0 7 15Z" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M9 18v2M12 17v3M15 18v2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (precip >= 20) {
+    return (
+      <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M7 16h11a3.5 3.5 0 0 0 .2-7 5 5 0 0 0-9.6-1.2A4 4 0 0 0 7 16Z" stroke="currentColor" strokeWidth="1.8" />
+      </svg>
+    );
+  }
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="3.5" stroke="currentColor" strokeWidth="1.8" />
+      <path
+        d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
 }
 
-function levelDot(on: boolean, kind: "frost" | "path"): string {
-  if (!on) return "bg-semaforo-verde";
-  return kind === "frost" ? "bg-semaforo-rojo" : "bg-brand-blue-700";
+function hourRiskLevel(h: ForecastHour, cropId: ReturnType<typeof getCrop>["id"], nowIso: string): Level {
+  const flags = hourFlags(h, cropId, nowIso);
+  if (flags.frost) return "rojo";
+  if (flags.pathogen) return "amarillo";
+  return "verde";
+}
+
+function riskBg(level: Level) {
+  if (level === "rojo") return "bg-semaforo-rojo";
+  if (level === "amarillo") return "bg-semaforo-ambar";
+  return "bg-semaforo-verde";
 }
 
 export function ForecastBoard() {
@@ -51,7 +82,7 @@ export function ForecastBoard() {
     return [...map.entries()].slice(0, 3).map(([key, list]) => {
       const tMin = Math.min(...list.map((h) => h.t_c));
       const tMax = Math.max(...list.map((h) => h.t_c));
-      const rain = Math.max(...list.map((h) => h.precip_prob ?? 0));
+      const rain = Math.max(0, ...list.map((h) => rainPercent(h.precip_prob)));
       const frost = list.some((h) => hourFlags(h, crop.id, bundle.run.created_at).frost);
       const pathogen = list.some((h) => hourFlags(h, crop.id, bundle.run.created_at).pathogen);
       return { key, list, tMin, tMax, rain, frost, pathogen, label: dayLabelPe(list[0].valid_utc, bundle.run.created_at) };
@@ -61,18 +92,6 @@ export function ForecastBoard() {
   const active = days[Math.min(dayIdx, Math.max(days.length - 1, 0))];
   const dayHours = active?.list.slice(0, 24) ?? [];
 
-  const longestRh = useMemo(() => {
-    let best = 0;
-    let cur = 0;
-    for (const h of dayHours) {
-      if (h.rh >= 90) {
-        cur += 1;
-        best = Math.max(best, cur);
-      } else cur = 0;
-    }
-    return best;
-  }, [dayHours]);
-
   const windSlots = useMemo(() => {
     const buckets: { label: string; hours: number[] }[] = [
       { label: "Madrugada", hours: [0, 1, 2, 3, 4, 5] },
@@ -81,13 +100,7 @@ export function ForecastBoard() {
       { label: "Noche", hours: [18, 19, 20, 21, 22, 23] },
     ];
     return buckets.map((b) => {
-      const items = dayHours.filter((h) => {
-        const pe = new Date(h.valid_utc);
-        const hour = Number(
-          new Intl.DateTimeFormat("en-GB", { timeZone: "America/Lima", hour: "2-digit", hour12: false }).format(pe),
-        );
-        return b.hours.includes(hour);
-      });
+      const items = dayHours.filter((h) => b.hours.includes(peruHour(h.valid_utc)));
       if (!items.length) return { label: b.label, speed: 0, word: "calma" };
       const avg = items.reduce((s, h) => s + Math.hypot(h.u, h.v), 0) / items.length;
       return { label: b.label, speed: avg, word: windWord(avg) };
@@ -95,7 +108,6 @@ export function ForecastBoard() {
   }, [dayHours]);
 
   const frostThreshold = crop.id === "palta" ? 7 : -1;
-  const tRange = scaleRange("t_c");
   const nowIso = bundle.run.created_at;
 
   return (
@@ -105,25 +117,25 @@ export function ForecastBoard() {
         El clima de {district.name} · {crop.name}, como en la app del celular.
       </p>
 
-      <section className="mt-5 grid gap-3 sm:grid-cols-3">
+      <section className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
         {days.map((day, i) => (
           <button
             key={day.key}
             type="button"
             aria-pressed={i === dayIdx}
-            className={`card p-4 text-left transition-colors duration-150 ${i === dayIdx ? "border-brand-green-900 bg-brand-lime-soft" : "hover:bg-brand-lime-soft/60"}`}
+            className={`card p-2.5 text-left transition-colors duration-150 sm:p-4 ${
+              i === dayIdx ? "border-brand-green-900 bg-brand-lime-soft" : "hover:bg-brand-lime-soft/60"
+            }`}
             onClick={() => setDayIdx(i)}
           >
-            <p className="text-sm font-extrabold">{day.label}</p>
-            <p className="mt-1 text-xs font-bold text-ink-soft">{skyIcon(day.rain)}</p>
-            <p className="mt-2 text-xl font-extrabold">
-              {formatTempC(day.tMin)} <span className="text-ink-soft">/</span> {formatTempC(day.tMax)}
+            <p className="text-[11px] font-extrabold sm:text-sm">{day.label}</p>
+            <SkyGlyph precip={day.rain} className="mt-1 h-6 w-6 text-brand-blue-700 sm:h-7 sm:w-7" />
+            <p className="mt-1 text-sm font-extrabold sm:mt-2 sm:text-xl">
+              {formatTempC(day.tMin)}
+              <span className="text-ink-soft"> / </span>
+              {formatTempC(day.tMax)}
             </p>
-            <p className="mt-1 text-xs font-semibold text-ink-soft">Lluvia {formatInt(day.rain)} %</p>
-            <div className="mt-2 flex gap-2">
-              <span className={`h-2.5 w-2.5 rounded-full ${levelDot(day.frost, "frost")}`} title="Helada" />
-              <span className={`h-2.5 w-2.5 rounded-full ${levelDot(day.pathogen, "path")}`} title={crop.pathogen} />
-            </div>
+            <p className="mt-0.5 text-[10px] font-semibold text-ink-soft sm:text-xs">Lluvia {day.rain} %</p>
           </button>
         ))}
       </section>
@@ -131,149 +143,62 @@ export function ForecastBoard() {
       {active ? (
         <>
           <section className="mt-5">
-            <h2 className="text-sm font-extrabold">Riesgo por hora</h2>
-            <p className="mt-1 text-xs text-ink-soft">Helada · {crop.pathogen}</p>
-            <div className="mt-2 space-y-2">
-              {(["frost", "pathogen"] as const).map((kind) => (
-                <div key={kind} className="flex gap-0.5">
-                  {dayHours.map((h) => {
-                    const flags = hourFlags(h, crop.id, nowIso);
-                    const on = kind === "frost" ? flags.frost : flags.pathogen;
-                    const level: Level = on ? "rojo" : "verde";
-                    const bg =
-                      level === "verde" ? "bg-semaforo-verde/80" : kind === "frost" ? "bg-semaforo-rojo" : "bg-brand-blue-700";
-                    return (
-                      <span
-                        key={`${kind}-${h.valid_utc}`}
-                        title={`${formatHourAmPm(h.valid_utc)}`}
-                        className={`h-4 min-w-0 flex-1 rounded-sm ${bg}`}
-                      />
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="mt-5">
-            <h2 className="text-sm font-extrabold">Horas</h2>
-            <div className="mt-2 flex gap-2 overflow-x-auto pb-2">
-              {dayHours.map((h) => {
-                const speed = Math.hypot(h.u, h.v);
-                const isNow =
-                  Math.abs(new Date(h.valid_utc).getTime() - new Date(nowIso).getTime()) < 45 * 60_000;
-                return (
-                  <div
-                    key={h.valid_utc}
-                    className={`card min-w-[4.6rem] shrink-0 p-2 text-center ${isNow ? "border-brand-green-900 bg-brand-lime-soft" : ""}`}
-                  >
-                    <p className="text-[10px] font-bold text-ink-soft">{formatHourAmPm(h.valid_utc)}</p>
-                    <p className="mt-1 text-sm font-extrabold">{formatTempC(h.t_c)}</p>
-                    <p className="mt-1 text-[10px] font-semibold text-brand-blue-700">{formatInt(h.precip_prob ?? 0)}%</p>
-                    <p className="mt-1 text-[10px] font-semibold text-ink-soft" style={{ transform: `rotate(${(((Math.atan2(-h.u, -h.v) * 180) / Math.PI) + 360) % 360}deg)` }}>
-                      ↑
-                    </p>
-                    <p className="text-[9px] text-ink-soft">{windWord(speed)}</p>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="mt-5 card p-4">
-            <h2 className="text-sm font-extrabold">Temperatura</h2>
-            <p className="mt-1 text-xs text-ink-soft">
-              Tus {crop.name.toLowerCase()} se dañan bajo {frostThreshold} °C
-              {crop.id !== "palta" ? " en las hojas" : ""}.
-            </p>
-            <div className="relative mt-3 h-40 sm:h-44">
-              <svg viewBox={`0 0 ${Math.max(dayHours.length - 1, 1) * 10} 100`} className="h-full w-full" preserveAspectRatio="none">
-                {dayHours.map((h, i) => {
-                  if (!isNightPe(h.valid_utc)) return null;
-                  return <rect key={`n-${h.valid_utc}`} x={i * 10 - 5} y={0} width={10} height={100} fill="#ECE6D8" opacity={0.45} />;
-                })}
-                <polyline
-                  fill="none"
-                  stroke="#FC8400"
-                  strokeWidth="1.2"
-                  strokeDasharray="3 2"
-                  points={dayHours.map((_, i) => `${i * 10},${100 - ((frostThreshold - tRange.min) / (tRange.max - tRange.min)) * 100}`).join(" ")}
-                />
-                {dayHours.map((h, i) => {
-                  if (i === 0) return null;
-                  const prev = dayHours[i - 1];
-                  const y0 = 100 - ((prev.t_c - tRange.min) / (tRange.max - tRange.min)) * 100;
-                  const y1 = 100 - ((h.t_c - tRange.min) / (tRange.max - tRange.min)) * 100;
-                  const [r, g, b] = colorFor("t_c", h.t_c, tRange.min, tRange.max);
-                  return (
-                    <line
-                      key={`t-${h.valid_utc}`}
-                      x1={(i - 1) * 10}
-                      y1={y0}
-                      x2={i * 10}
-                      y2={y1}
-                      stroke={`rgb(${r},${g},${b})`}
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                    />
-                  );
-                })}
-              </svg>
-            </div>
-          </section>
-
-          <section className="mt-4 card p-4">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
-                <h2 className="text-sm font-extrabold">Humedad</h2>
-                <p className="mt-1 text-xs text-ink-soft">Humedad que favorece al hongo: 90 %</p>
+                <h2 className="text-sm font-extrabold">Riesgo por hora</h2>
+                <p className="mt-1 text-xs text-ink-soft">Helada y {crop.pathogen} en 24 casillas</p>
               </div>
-              <p className="text-xs font-extrabold text-brand-green-900">
-                La racha más larga: {longestRh} horas seguidas
-              </p>
+              <ul className="flex flex-wrap gap-3 text-[10px] font-extrabold">
+                <li className="flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-semaforo-verde" /> Verde
+                </li>
+                <li className="flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-semaforo-ambar" /> Ámbar
+                </li>
+                <li className="flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-semaforo-rojo" /> Rojo
+                </li>
+              </ul>
             </div>
-            <div className="mt-3 flex h-36 items-end gap-0.5 sm:h-40">
+            <div className="mt-2 flex gap-0.5">
               {dayHours.map((h) => {
-                const tall = Math.max(4, (h.rh / 100) * 100);
-                const hot = h.rh >= 90;
+                const level = hourRiskLevel(h, crop.id, nowIso);
                 return (
-                  <div key={`rh-${h.valid_utc}`} className="flex min-w-0 flex-1 flex-col items-center justify-end" title={`${formatHourAmPm(h.valid_utc)} · ${formatInt(h.rh)} %`}>
-                    <span
-                      className={`w-full rounded-t-sm ${hot ? "bg-brand-blue-700" : "bg-[#8ec5e8]"}`}
-                      style={{ height: `${tall}%` }}
-                    />
-                  </div>
+                  <span
+                    key={`risk-${h.valid_utc}`}
+                    title={`${formatHourAmPm(h.valid_utc)}`}
+                    className={`h-5 min-w-0 flex-1 rounded-sm ${riskBg(level)}`}
+                  />
                 );
               })}
             </div>
-            <div className="pointer-events-none relative -mt-36 h-36 border-t border-dashed border-brand-blue-700/50 sm:-mt-40 sm:h-40" style={{ top: `${100 - 90}%` }} />
+            <div className="relative mt-1 h-4 text-[10px] font-bold text-ink-soft">
+              {dayHours.map((h, i) =>
+                i % 6 === 0 ? (
+                  <span
+                    key={`lbl-${h.valid_utc}`}
+                    className="absolute top-0 -translate-x-1/2"
+                    style={{ left: `${(i / Math.max(dayHours.length - 1, 1)) * 100}%` }}
+                  >
+                    {formatHourAmPm(h.valid_utc)}
+                  </span>
+                ) : null,
+              )}
+            </div>
           </section>
 
-          <section className="mt-4 grid gap-4 md:grid-cols-2">
-            <div className="card p-4">
-              <h2 className="text-sm font-extrabold">Lluvia</h2>
-              <div className="mt-3 flex h-28 items-end gap-0.5">
-                {dayHours.map((h) => (
-                  <span
-                    key={`p-${h.valid_utc}`}
-                    className="min-w-0 flex-1 rounded-t-sm bg-brand-blue-700/70"
-                    style={{ height: `${Math.max(3, (h.precip_prob ?? 0))}%` }}
-                    title={`${formatHourAmPm(h.valid_utc)} · ${formatInt(h.precip_prob ?? 0)} %`}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="card p-4">
-              <h2 className="text-sm font-extrabold">Viento</h2>
-              <ul className="mt-3 space-y-2">
-                {windSlots.map((slot) => (
-                  <li key={slot.label} className="flex items-center justify-between text-sm">
-                    <span className="font-semibold text-ink-soft">{slot.label}</span>
-                    <span className="font-extrabold capitalize">{slot.word}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          <DayHour hours={dayHours} frostThreshold={frostThreshold} nowIso={nowIso} />
+
+          <section className="mt-4 card p-4">
+            <h2 className="text-sm font-extrabold">Viento por tramo</h2>
+            <ul className="mt-3 space-y-2">
+              {windSlots.map((slot) => (
+                <li key={slot.label} className="flex items-center justify-between text-sm">
+                  <span className="font-semibold text-ink-soft">{slot.label}</span>
+                  <span className="font-extrabold capitalize">{slot.word}</span>
+                </li>
+              ))}
+            </ul>
           </section>
 
           {semaforo ? (

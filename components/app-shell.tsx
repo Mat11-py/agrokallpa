@@ -15,7 +15,7 @@ const NAV = [
   { href: "/", label: "Mi chacra", short: "Chacra", icon: IconHome },
   { href: "/pronostico", label: "Pronóstico", short: "Clima", icon: IconCalendar },
   { href: "/mapa", label: "Mapa", short: "Mapa", icon: IconMap },
-  { href: "/alertas", label: "Mi cuenta", short: "Cuenta", icon: IconUser },
+  { href: "/mi-cuenta", label: "Mi cuenta", short: "Cuenta", icon: IconUser },
   { href: "/como-funciona", label: "Cómo funciona", short: "Info", icon: IconBulb },
 ];
 

@@ -35,10 +35,22 @@ export function formatHourAmPm(isoOrHhMm: string) {
   } else {
     raw = HOUR.format(new Date(isoOrHhMm));
   }
-  let out = raw.toLowerCase().replace(/\s+/g, " ").replace(":00", "").trim();
-  out = out.replace(/\.$/, "");
+  // Normaliza espacios (incl. NBSP de es-PE) y deja "6 a. m." / "6 p. m."
+  let out = raw
+    .toLowerCase()
+    .replace(/[\u00a0\u202f]/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(":00", "")
+    .trim();
+  out = out.replace(/\.+$/, "");
   if (/\ba\.\s*m$/i.test(out) || /\bp\.\s*m$/i.test(out)) out = `${out}.`;
   return out;
+}
+
+/** Probabilidad de lluvia 0–100 (Open-Meteo ya viene en %). */
+export function rainPercent(value: number | null | undefined) {
+  if (value == null || !Number.isFinite(value)) return 0;
+  return Math.round(Math.min(100, Math.max(0, value)));
 }
 
 export function formatUpdatedFarmer(createdAt: string) {

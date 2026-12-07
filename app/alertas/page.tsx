@@ -1,12 +1,16 @@
-import { ConsultShell } from "@/components/consult-shell";
-import { AccountBoard } from "@/components/account-board";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-export default function CuentaPage() {
-  return (
-    <ConsultShell>
-      <AccountBoard />
-    </ConsultShell>
-  );
+export default async function AlertasRedirect({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const q = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (typeof value === "string") q.set(key, value);
+    else if (Array.isArray(value) && value[0]) q.set(key, value[0]);
+  }
+  const suffix = q.toString();
+  redirect(suffix ? `/mi-cuenta?${suffix}` : "/mi-cuenta");
 }

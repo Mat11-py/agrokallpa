@@ -98,7 +98,7 @@ export function createBot(token: string) {
         );
       } catch (err) {
         console.error("link_ consume", err);
-        await ctx.reply("No pude asociar tu cuenta ahora. Genera otro enlace desde agrokallpa.vercel.app/alertas.");
+        await ctx.reply("No pude asociar tu cuenta ahora. Genera otro enlace desde agrokallpa.vercel.app/mi-cuenta.");
       }
       return;
     }

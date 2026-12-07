@@ -10,15 +10,16 @@ const S2_WORD: Record<Level, string> = {
 };
 
 export function frostHeadline(districtName: string, details: SemaforoDetails) {
+  // formatHourAmPm ya termina en "a. m." / "p. m."; no añadir otro punto.
   const hour = formatHourAmPm(details.s1.t_min_hour_pe);
   const temp = formatTempC(details.s1.t_min_2m);
   if (details.s1.level === "verde") {
-    return `Esta noche no hay riesgo de helada en ${districtName}. Lo más frío: ${temp} a las ${hour}.`;
+    return `Esta noche no hay riesgo de helada en ${districtName}. Lo más frío: ${temp} a las ${hour}`;
   }
   if (details.s1.level === "amarillo") {
-    return `Esta noche hay que vigilar la helada en ${districtName}. Lo más frío: ${temp} a las ${hour}.`;
+    return `Esta noche hay que vigilar la helada en ${districtName}. Lo más frío: ${temp} a las ${hour}`;
   }
-  return `Alerta de helada en ${districtName}. Lo más frío: ${temp} a las ${hour}.`;
+  return `Alerta de helada en ${districtName}. Lo más frío: ${temp} a las ${hour}`;
 }
 
 export function heroPhrase(districtName: string, details: SemaforoDetails) {

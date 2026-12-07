@@ -41,6 +41,11 @@ function emptyPrefs(cropId: string): AccountPrefs {
   };
 }
 
+function isDesktopConnect() {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(pointer: fine)").matches && window.innerWidth >= 1024;
+}
+
 declare global {
   interface Window {
     onTelegramAuth?: (user: Record<string, string | number>) => void;
@@ -53,27 +58,43 @@ export function AccountBoard() {
   const crop = getCrop(cropId);
   const semaforo = bundle.semaforos.find((row) => row.district_id === district.id && row.crop_id === crop.id);
   const [prefs, setPrefs] = useState<AccountPrefs>(() => emptyPrefs(crop.id));
-  const [preview, setPreview] = useState("");
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [preview, setPreview] = useState("");
+  const [desktop, setDesktop] = useState<boolean | null>(null);
+  const [widgetState, setWidgetState] = useState<"off" | "loading" | "ready" | "failed">("off");
   const widgetRef = useRef<HTMLDivElement>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const hydrated = useRef(false);
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
 
   const recommended = recommendedFrost(crop.id);
   const lateWarn = prefs.mode === "personalizado" && prefs.helada < recommended - 1;
 
   useEffect(() => {
+    function sync() {
+      setDesktop(isDesktopConnect());
+    }
+    sync();
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     fetch("/api/account")
       .then((res) => res.json())
-      .then((json: { linked?: boolean; account?: {
-        nickname: string | null;
-        farm: { districtId: string; cropId: string } | null;
-        prefs: { mode: "recomendado" | "personalizado"; helada: number | null; hora: string; inmediato: boolean } | null;
-      } }) => {
+      .then((json: {
+        linked?: boolean;
+        account?: {
+          nickname: string | null;
+          farm: { districtId: string; cropId: string } | null;
+          prefs: { mode: "recomendado" | "personalizado"; helada: number | null; hora: string; inmediato: boolean } | null;
+        };
+      }) => {
         if (cancelled) return;
         if (json.linked && json.account) {
           const farm = json.account.farm;
@@ -101,7 +122,6 @@ export function AccountBoard() {
     return () => {
       cancelled = true;
     };
-    // solo al montar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -150,33 +170,45 @@ export function AccountBoard() {
   }, [prefs, district.id, crop.id]);
 
   useEffect(() => {
+    if (prefs.linked || desktop !== true) {
+      setWidgetState("off");
+      return;
+    }
+    const host = widgetRef.current;
+    if (!host) return;
+    host.innerHTML = "";
+    setWidgetState("loading");
+
     window.onTelegramAuth = (user) => {
+      const current = prefsRef.current;
       const payload: Record<string, string | number> = { ...user };
       payload.districtId = district.id;
       payload.cropId = crop.id;
-      payload.nickname = prefs.nickname || String(user.first_name || "");
-      payload.mode = prefs.mode;
-      payload.helada = prefs.helada;
-      payload.hora = prefs.hora;
-      payload.inmediato = prefs.inmediato ? "true" : "false";
+      payload.nickname = current.nickname || String(user.first_name || "");
+      payload.mode = current.mode;
+      payload.helada = current.helada;
+      payload.hora = current.hora;
+      payload.inmediato = current.inmediato ? "true" : "false";
       fetch("/api/account/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       })
         .then((res) => res.json())
-        .then((json: { linked?: boolean; error?: string; account?: { nickname: string | null } }) => {
-          if (json.error) {
-            setStatus(json.error);
+        .then((json: { linked?: boolean; account?: { nickname: string | null } }) => {
+          if (!json.linked) {
+            setWidgetState("failed");
             return;
           }
-          setPrefs((p) => ({ ...p, linked: true, nickname: p.nickname || json.account?.nickname || "" }));
-          setStatus("Conectado con Telegram.");
+          setPrefs((p) => ({
+            ...p,
+            linked: true,
+            nickname: p.nickname || json.account?.nickname || String(user.first_name || ""),
+          }));
         })
-        .catch(() => setStatus("No se pudo iniciar sesión."));
+        .catch(() => setWidgetState("failed"));
     };
-    const host = widgetRef.current;
-    if (!host || host.querySelector("script")) return;
+
     const script = document.createElement("script");
     script.src = "https://telegram.org/js/telegram-widget.js?22";
     script.async = true;
@@ -185,11 +217,24 @@ export function AccountBoard() {
     script.setAttribute("data-radius", "8");
     script.setAttribute("data-onauth", "onTelegramAuth(user)");
     script.setAttribute("data-request-access", "write");
-    host.appendChild(script);
-    return () => {
-      delete window.onTelegramAuth;
+    script.onload = () => {
+      window.setTimeout(() => {
+        setWidgetState(host.querySelector("iframe") ? "ready" : "failed");
+      }, 900);
     };
-  }, [district.id, crop.id, prefs.nickname, prefs.mode, prefs.helada, prefs.hora, prefs.inmediato]);
+    script.onerror = () => setWidgetState("failed");
+    host.appendChild(script);
+
+    const fallback = window.setTimeout(() => {
+      setWidgetState((prev) => (prev === "ready" || host.querySelector("iframe") ? "ready" : "failed"));
+    }, 2800);
+
+    return () => {
+      window.clearTimeout(fallback);
+      delete window.onTelegramAuth;
+      host.innerHTML = "";
+    };
+  }, [prefs.linked, desktop, district.id, crop.id]);
 
   useEffect(() => {
     return () => {
@@ -243,7 +288,6 @@ export function AccountBoard() {
           status?: string;
           linked?: boolean;
           account?: { nickname: string | null };
-          error?: string;
         };
         if (body.status === "ready" && body.linked) {
           if (pollTimer.current) clearInterval(pollTimer.current);
@@ -283,6 +327,9 @@ export function AccountBoard() {
     setStatus("Datos borrados.");
   }
 
+  const showWidget = !prefs.linked && desktop === true && (widgetState === "loading" || widgetState === "ready");
+  const showLink = !prefs.linked && (desktop === false || (desktop === true && widgetState === "failed"));
+
   return (
     <main id="contenido" className="mx-auto w-full max-w-3xl px-4 py-5 sm:py-8">
       <h1 className="text-2xl font-extrabold tracking-tight">Mi cuenta</h1>
@@ -292,32 +339,28 @@ export function AccountBoard() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-extrabold">Perfil</h2>
-            <p className="mt-1 text-sm text-ink-soft">
-              Telegram:{" "}
-              <span className={prefs.linked ? "font-extrabold text-semaforo-verde" : "font-semibold"}>
-                {prefs.linked ? "Conectado" : "Sin conectar"}
-              </span>
-              {saving ? <span className="ml-2 text-xs">Guardando…</span> : null}
-            </p>
+            {saving ? <p className="mt-1 text-xs font-semibold text-ink-soft">Guardando…</p> : null}
           </div>
           {prefs.linked ? (
-            <button type="button" className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold" onClick={disconnect}>
-              Desconectar
-            </button>
-          ) : (
-            <button type="button" className="telegram-cta disabled:opacity-60" disabled={linking} onClick={connectViaLink}>
-              {linking ? "Esperando Telegram…" : "Conectar con Telegram"}
-            </button>
-          )}
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-extrabold text-semaforo-verde">
+                Conectado como {prefs.nickname || "Telegram"}
+              </p>
+              <button type="button" className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold" onClick={disconnect}>
+                Desconectar
+              </button>
+            </div>
+          ) : null}
         </div>
-        {!prefs.linked ? (
-          <div className="mt-4">
-            <p className="mb-2 text-xs font-semibold text-ink-soft">
-              En escritorio también puedes usar el botón oficial (requiere /setdomain en BotFather):
-            </p>
-            <div ref={widgetRef} />
-          </div>
+
+        <div ref={widgetRef} className={showWidget ? "mt-4 min-h-10" : "hidden"} />
+
+        {showLink ? (
+          <button type="button" className="telegram-cta mt-4 disabled:opacity-60" disabled={linking} onClick={connectViaLink}>
+            {linking ? "Esperando Telegram…" : "Conectar con Telegram"}
+          </button>
         ) : null}
+
         <label className="mt-4 block text-sm font-extrabold">
           Apodo
           <input
@@ -418,12 +461,7 @@ export function AccountBoard() {
         <div className="mt-3 rounded-2xl bg-[#1c2b20] p-3 text-cream">
           <div className="tg-bubble bg-[#2f4a34] text-sm whitespace-pre-wrap">{preview || "Armando el aviso…"}</div>
         </div>
-        <a
-          className="telegram-cta mt-4"
-          href={`https://t.me/${BOT}?start=${district.id}_${crop.id}`}
-          target="_blank"
-          rel="noreferrer"
-        >
+        <a className="telegram-cta mt-4" href={`https://t.me/${BOT}?start=${district.id}_${crop.id}`} target="_blank" rel="noreferrer">
           Enviarme una prueba
         </a>
       </section>

@@ -81,6 +81,18 @@ textarea {
   font-family: inherit;
 }
 
+button:not(:disabled),
+[role="button"],
+a,
+label[for],
+select {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--brand-lime-500) var(--cream);
@@ -381,6 +393,16 @@ textarea {
   position: relative;
   height: calc(100dvh - var(--bottom-nav) - 3.5rem);
   min-height: 28rem;
+}
+
+.map-timeline {
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 1023px) {
+  .map-timeline {
+    padding-bottom: calc(var(--bottom-nav) + env(safe-area-inset-bottom) + 0.35rem);
+  }
 }
 
 @media (min-width: 1024px) {
