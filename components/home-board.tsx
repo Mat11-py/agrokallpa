@@ -45,7 +45,8 @@ export function HomeBoard() {
 
   const details = semaforo.details;
   const top = topLevel(details);
-  const leafTemp = details.s1.t_canopy ?? details.s1.t_min_2m - (crop.usesCanopy ? 1.8 : 0);
+  /** Misma base que rules.py (T 2 m) para el termómetro y "Faltan N °C". */
+  const frostMarkTemp = details.s1.t_min_2m;
 
   return (
     <main id="contenido" className="mx-auto w-full max-w-5xl px-4 py-5 sm:py-8">
@@ -114,7 +115,7 @@ export function HomeBoard() {
             </div>
           </dl>
           <div className="mt-4">
-            <FrostThermometer leafTempC={leafTemp} cropId={crop.id} level={details.s1.level} />
+            <FrostThermometer leafTempC={frostMarkTemp} cropId={crop.id} level={details.s1.level} />
           </div>
           <p className="mt-3 text-sm leading-relaxed text-ink-soft">{frostAdvice(details)}</p>
           {details.s1.clear_sky ? <p className="mt-2 text-sm font-bold">Cielo despejado: más chance de helada radiativa.</p> : null}
@@ -129,7 +130,7 @@ export function HomeBoard() {
                 <HelpTip term={pathogenTerm(details.s2.pathogen)} />
               </h2>
               <p className="mt-1 text-sm text-ink-soft" title={GLOSSARY["humedad-alta"]}>
-                Humedad alta en los próximos 3 días
+                En los próximos 3 días
               </p>
             </div>
             <p className={`level-chip level-${details.s2.level}`}>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFarm } from "@/components/farm-provider";
 import { FrostThermometer, FungusBar } from "@/components/risk-gauges";
 import { CROP_THRESHOLDS } from "@/lib/crop-thresholds";
@@ -146,12 +146,14 @@ function ColorLegend() {
   return (
     <div className="mt-3 w-full">
       <div className="h-3 w-full rounded-full border border-card-border" style={{ background: legendGradient() }} />
-      <div className="mt-1 flex justify-between text-sm font-semibold text-ink-soft">
-        <span>
-          {min} °C · {MAP_LEGEND_ENDS.t_c.bottom}
+      <div className="mt-1.5 flex justify-between gap-3 text-sm font-semibold text-ink-soft">
+        <span className="text-left">
+          {min} °C
+          <span className="mt-0.5 block font-extrabold text-ink">{MAP_LEGEND_ENDS.t_c.bottom}</span>
         </span>
-        <span>
-          {max} °C · {MAP_LEGEND_ENDS.t_c.top}
+        <span className="text-right">
+          {max} °C
+          <span className="mt-0.5 block font-extrabold text-ink">{MAP_LEGEND_ENDS.t_c.top}</span>
         </span>
       </div>
     </div>
@@ -162,17 +164,29 @@ function DomainMap({
   rasters,
   mode,
   split,
+  onSplit,
   district,
 }: {
   rasters: Rasters | null;
   mode: "global" | "compare";
   split: number;
+  onSplit?: (v: number) => void;
   district: { name: string; lat: number; lon: number };
 }) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+
+  function setFromClientX(clientX: number) {
+    const el = hostRef.current;
+    if (!el || !onSplit) return;
+    const r = el.getBoundingClientRect();
+    onSplit(Math.min(0.85, Math.max(0.15, (clientX - r.left) / r.width)));
+  }
+
   if (!rasters) {
     return (
       <div
-        className="mx-auto flex aspect-[1/2] w-full max-w-[210px] items-center justify-center rounded-xl border border-card-border bg-cream p-4 text-center text-base font-semibold text-ink-soft"
+        className="mx-auto flex min-h-[320px] w-full min-w-[320px] max-w-md items-center justify-center rounded-xl border border-card-border bg-cream p-4 text-center text-base font-semibold text-ink-soft"
         role="status"
       >
         Cargando el mapa del pronóstico…
@@ -186,21 +200,48 @@ function DomainMap({
   const splitPct = Math.round(split * 100);
 
   return (
-    <div className="mx-auto w-full max-w-[210px]">
+    <div className="mx-auto w-full min-w-[320px] max-w-md">
       <div
-        className="relative aspect-[1/2] w-full overflow-hidden rounded-xl border border-card-border bg-[#d8d8d8]"
+        ref={hostRef}
+        className={`relative aspect-[1/2] w-full overflow-hidden rounded-xl border border-card-border bg-[#d8d8d8] ${
+          mode === "compare" ? "cursor-col-resize touch-none" : ""
+        }`}
         role="img"
         aria-label={
           mode === "global"
             ? "Mapa de temperatura del pronóstico mundial sobre el Callejón de Huaylas"
             : `Comparación: pronóstico mundial a la izquierda (${splitPct} %) y AgroKallpa a la derecha`
         }
+        onPointerDown={
+          mode === "compare"
+            ? (e) => {
+                dragging.current = true;
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+                setFromClientX(e.clientX);
+              }
+            : undefined
+        }
+        onPointerMove={
+          mode === "compare"
+            ? (e) => {
+                if (dragging.current) setFromClientX(e.clientX);
+              }
+            : undefined
+        }
+        onPointerUp={() => {
+          dragging.current = false;
+        }}
+        onPointerCancel={() => {
+          dragging.current = false;
+        }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={mode === "global" ? rasters.global : rasters.local}
           alt=""
-          className="absolute inset-0 h-full w-full object-fill [image-rendering:auto]"
+          className={`absolute inset-0 h-full w-full object-fill ${
+            mode === "global" ? "[image-rendering:pixelated]" : "[image-rendering:auto]"
+          }`}
           draggable={false}
         />
         {mode === "compare" ? (
@@ -209,15 +250,17 @@ function DomainMap({
             <img
               src={rasters.global}
               alt=""
-              className="absolute inset-0 h-full w-full object-fill"
+              className="absolute inset-0 h-full w-full object-fill [image-rendering:pixelated]"
               style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
               draggable={false}
             />
             <span
-              className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-brand-green-900"
+              className="absolute inset-y-0 z-10 w-1 -translate-x-1/2 bg-brand-green-900"
               style={{ left: `${splitPct}%` }}
               aria-hidden
-            />
+            >
+              <span className="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-brand-green-900 shadow" />
+            </span>
           </>
         ) : null}
         <span
@@ -276,7 +319,11 @@ export function HowBoard() {
         const grid = await decodeGrid(await res.arrayBuffer());
         const hour = pickHourIndex(grid);
         // Global: todo el dominio con la temperatura de referencia (~27 km).
-        const global = renderGridRaster(grid, "t_c", hour, { useRefLeft: true, compareSplit: 1 });
+        const global = renderGridRaster(grid, "t_c", hour, {
+          useRefLeft: true,
+          compareSplit: 1,
+          nearest: true,
+        });
         // AgroKallpa: todo el dominio con el modelo (~3 km).
         const local = renderGridRaster(grid, "t_c", hour, { useRefLeft: false });
         if (!global || !local) throw new Error("raster");
@@ -382,6 +429,10 @@ export function HowBoard() {
                     ? " Esta vista es aproximada: la armamos con las mínimas de cada distrito."
                     : ""}
                 </p>
+                <p className={`${detail} mt-3`}>
+                  El pronóstico mundial promedia en cada cuadro alturas mucho mayores que el fondo del valle; por eso
+                  marca más frío.
+                </p>
               </div>
               <DomainMap rasters={rasters} mode="global" split={1} district={district} />
             </>
@@ -396,29 +447,9 @@ export function HowBoard() {
                 </p>
                 <p className={detail}>
                   Con celdas nueve veces más finas por lado, el modelo separa el fondo frío del valle de las laderas
-                  más templadas. Mueve el control: a la izquierda ves el pronóstico mundial y a la derecha
-                  AgroKallpa, con la misma escala de color.
+                  más templadas. Arrastra la línea sobre el mapa: a la izquierda ves el pronóstico mundial y a la
+                  derecha AgroKallpa, con la misma escala de color.
                 </p>
-                <div className="mt-4 max-w-[420px]">
-                  <label htmlFor="how-split" className="text-base font-bold">
-                    Comparar mundial y AgroKallpa
-                  </label>
-                  <input
-                    id="how-split"
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={Math.round(split * 100)}
-                    onChange={(e) => setSplit(Number(e.target.value) / 100)}
-                    className="mt-2 h-8 w-full accent-brand-green-900"
-                    aria-valuetext={`${Math.round(split * 100)} % del mapa con pronóstico mundial`}
-                  />
-                  <div className="flex justify-between text-sm font-semibold text-ink-soft">
-                    <span>← Mundial (~27 km)</span>
-                    <span>AgroKallpa (~3 km) →</span>
-                  </div>
-                </div>
                 {details ? (
                   <p className="mt-4 max-w-[60ch] rounded-xl bg-cream p-3 text-base text-ink">
                     En {district.name}, la mínima local es <strong>{formatTempC(details.s1.t_min_2m)}</strong>
@@ -428,7 +459,7 @@ export function HowBoard() {
                   </p>
                 ) : null}
               </div>
-              <DomainMap rasters={rasters} mode="compare" split={split} district={district} />
+              <DomainMap rasters={rasters} mode="compare" split={split} onSplit={setSplit} district={district} />
             </>
           ) : null}
 
@@ -600,9 +631,6 @@ export function HowBoard() {
             </div>
           ))}
         </div>
-        <p className="mt-3 text-sm font-semibold text-ink-soft">
-          Cifras provisionales, a la espera de la confirmación del cuaderno de validación.
-        </p>
       </section>
 
       <section className="card mt-6 p-4 sm:p-6">

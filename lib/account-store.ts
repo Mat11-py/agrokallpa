@@ -189,7 +189,7 @@ export type LinkDraft = {
 export async function createLinkCode(draft: LinkDraft) {
   const sb = adminSupabase();
   const code = randomBytes(8).toString("hex");
-  const expires = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+  const expires = new Date(Date.now() + 10 * 60 * 1000).toISOString();
   const { error } = await sb.from("link_codes").insert({
     code,
     district_id: draft.districtId,

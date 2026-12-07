@@ -1,5 +1,5 @@
 import { CROP_THRESHOLDS } from "@/lib/crop-thresholds";
-import { getCrop, type CropId } from "@/lib/crops";
+import type { CropId } from "@/lib/crops";
 import { formatHourAmPm, rainPercent } from "@/lib/format";
 import { hourFlags } from "@/lib/shading";
 import { peruHour } from "@/lib/time";
@@ -122,8 +122,9 @@ export type HourRisk = {
   streak: number;
 };
 
-export function leafTempC(h: ForecastHour, cropId: CropId) {
-  return getCrop(cropId).usesCanopy ? h.t_c - 1.8 : h.t_c;
+/** Temperatura de comparación con rules.py: T 2 m (misma base que s1_level). */
+export function leafTempC(h: ForecastHour, _cropId: CropId) {
+  return h.t_c;
 }
 
 /**

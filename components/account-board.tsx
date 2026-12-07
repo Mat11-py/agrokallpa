@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFarm } from "@/components/farm-provider";
 import type { AlertRulesTemplate } from "@/lib/alert-rules";
 import { recommendedRules } from "@/lib/alert-rules";
+import { recommendedUmbral } from "@/lib/crop-thresholds";
 import { getCrop, type CropId } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
 import { writeFarmSelection } from "@/lib/farm-storage";
@@ -26,18 +27,14 @@ const HOUR_OPTS = [
   { id: "20", label: "8 p. m." },
 ];
 
-declare global {
-  interface Window {
-    Telegram?: {
-      Login?: {
-        auth: (
-          opts: { bot_id: number; request_access?: string },
-          cb: (user: Record<string, string | number> | false) => void,
-        ) => void;
-      };
-    };
-  }
-}
+const UMBRAL_RANGE: Record<AlertRulesTemplate["rules"][number]["tipo"], { min: number; max: number; unit: string }> = {
+  helada: { min: -3, max: 5, unit: "°C" },
+  hongo: { min: 4, max: 12, unit: "h" },
+  lluvia: { min: 40, max: 90, unit: "%" },
+  viento: { min: 4, max: 12, unit: "m/s" },
+};
+
+const BOT = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "AgroKallpaBot";
 
 function TelegramIcon() {
   return (
@@ -63,8 +60,9 @@ export function AccountBoard() {
   const [interpreting, setInterpreting] = useState(false);
   const [status, setStatus] = useState("");
   const [linking, setLinking] = useState(false);
-  const [desktop, setDesktop] = useState<boolean | null>(null);
-  const [botId, setBotId] = useState<number | null>(null);
+  const [linkUrl, setLinkUrl] = useState<string | null>(null);
+  const [linkCode, setLinkCode] = useState<string | null>(null);
+  const [desktop, setDesktop] = useState(false);
   const hydrated = useRef(false);
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -78,18 +76,6 @@ export function AccountBoard() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/account/telegram-bot")
-      .then((r) => r.json())
-      .then((j: { bot_id?: number }) => {
-        if (j.bot_id) setBotId(j.bot_id);
-      })
-      .catch(() => undefined);
-
-    const script = document.createElement("script");
-    script.src = "https://telegram.org/js/telegram-widget.js?22";
-    script.async = true;
-    document.body.appendChild(script);
-
     fetch("/api/account")
       .then((r) => r.json())
       .then((json: {
@@ -133,7 +119,6 @@ export function AccountBoard() {
       });
 
     return () => {
-      script.remove();
       if (pollTimer.current) clearInterval(pollTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -177,38 +162,60 @@ export function AccountBoard() {
     setStatus(json.error || "Guardado.");
   }
 
-  async function connectDesktop() {
-    if (!botId || !window.Telegram?.Login?.auth) {
-      await connectLink();
-      return;
+  function stopPolling() {
+    if (pollTimer.current) {
+      clearInterval(pollTimer.current);
+      pollTimer.current = null;
     }
-    window.Telegram.Login.auth({ bot_id: botId, request_access: "write" }, async (user) => {
-      if (!user) return;
-      const payload = {
-        ...user,
-        districtId: district.id,
-        cropId: crop.id,
-        nickname: nickname || String(user.first_name || ""),
-        mode,
-        hora: `${rules.resumen.hora}:00`,
-        inmediato: rules.inmediato,
-      };
-      const res = await fetch("/api/account/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const json = (await res.json()) as { linked?: boolean; account?: { nickname: string | null } };
-      if (json.linked) {
-        setLinked(true);
-        setNickname((n) => n || json.account?.nickname || String(user.first_name || ""));
-      }
-    });
   }
 
-  async function connectLink() {
+  function startPolling(code: string) {
+    stopPolling();
+    let tries = 0;
+    const maxTries = Math.floor((10 * 60) / 2); // 10 min cada 2 s
+    pollTimer.current = setInterval(async () => {
+      tries += 1;
+      if (tries > maxTries) {
+        stopPolling();
+        setLinking(false);
+        setLinkUrl(null);
+        setLinkCode(null);
+        setStatus("El enlace venció, genera otro");
+        return;
+      }
+      try {
+        // El GET del código escribe la sesión cuando el bot ya consumió el link.
+        const poll = await fetch(`/api/account/link?code=${encodeURIComponent(code)}`);
+        if (poll.status === 410) {
+          stopPolling();
+          setLinking(false);
+          setLinkUrl(null);
+          setLinkCode(null);
+          setStatus("El enlace venció, genera otro");
+          return;
+        }
+        const acc = (await fetch("/api/account").then((r) => r.json())) as {
+          linked?: boolean;
+          account?: { nickname: string | null };
+        };
+        if (acc.linked) {
+          stopPolling();
+          setLinked(true);
+          setNickname((n) => n || acc.account?.nickname || "");
+          setLinking(false);
+          setLinkUrl(null);
+          setLinkCode(null);
+          setStatus("");
+        }
+      } catch {
+        /* keep polling */
+      }
+    }, 2000);
+  }
+
+  async function connectLink(openMobile: boolean) {
     setLinking(true);
-    setStatus("Abre Telegram y confirma…");
+    setStatus(desktop ? "Escanéalo con tu celular" : "Abre Telegram y confirma…");
     try {
       const res = await fetch("/api/account/link", {
         method: "POST",
@@ -228,27 +235,12 @@ export function AccountBoard() {
         setLinking(false);
         return;
       }
-      window.open(json.url, "_blank", "noopener,noreferrer");
-      if (pollTimer.current) clearInterval(pollTimer.current);
-      let tries = 0;
-      pollTimer.current = setInterval(async () => {
-        tries += 1;
-        if (tries > 60) {
-          if (pollTimer.current) clearInterval(pollTimer.current);
-          setLinking(false);
-          setStatus("Tiempo agotado. Intenta de nuevo.");
-          return;
-        }
-        const poll = await fetch(`/api/account/link?code=${encodeURIComponent(json.code!)}`);
-        const body = (await poll.json()) as { status?: string; linked?: boolean; account?: { nickname: string | null } };
-        if (body.status === "ready" && body.linked) {
-          if (pollTimer.current) clearInterval(pollTimer.current);
-          setLinked(true);
-          setNickname((n) => n || body.account?.nickname || "");
-          setLinking(false);
-          setStatus("Cuenta asociada.");
-        }
-      }, 2500);
+      setLinkUrl(json.url);
+      setLinkCode(json.code);
+      if (openMobile) {
+        window.open(json.url, "_blank", "noopener,noreferrer");
+      }
+      startPolling(json.code);
     } catch {
       setLinking(false);
       setStatus("No se pudo conectar.");
@@ -303,15 +295,36 @@ export function AccountBoard() {
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            className="telegram-connect mt-3 disabled:opacity-60"
-            disabled={linking || desktop === null}
-            onClick={() => (desktop ? connectDesktop() : connectLink())}
-          >
-            <TelegramIcon />
-            {linking ? "Esperando Telegram…" : "Conectar con Telegram"}
-          </button>
+          <div className="mt-3 space-y-3">
+            <button
+              type="button"
+              className="telegram-connect disabled:opacity-60"
+              disabled={linking}
+              onClick={() => void connectLink(!desktop)}
+            >
+              <TelegramIcon />
+              {linking ? "Esperando Telegram…" : "Conectar con Telegram"}
+            </button>
+            {linking && linkUrl && desktop ? (
+              <div className="rounded-xl border border-card-border bg-cream p-3">
+                <p className="text-sm font-extrabold text-ink">Escanéalo con tu celular</p>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(linkUrl)}`}
+                  alt="Código QR para conectar Telegram"
+                  className="mx-auto mt-3 h-[200px] w-[200px] rounded-lg bg-white p-2"
+                  width={200}
+                  height={200}
+                />
+                <a
+                  href={`tg://resolve?domain=${BOT}&start=link_${linkCode ?? ""}`}
+                  className="mt-3 inline-flex min-h-10 items-center justify-center rounded-xl border border-card-border px-3 text-sm font-extrabold text-brand-green-900"
+                >
+                  Abrir Telegram Desktop
+                </a>
+              </div>
+            ) : null}
+          </div>
         )}
         <label className="mt-4 block text-sm font-extrabold">
           Apodo
@@ -370,8 +383,9 @@ export function AccountBoard() {
             <textarea
               className="min-h-28 w-full rounded-xl border border-card-border bg-cream px-3 py-2 text-sm font-semibold"
               value={promptText}
+              maxLength={500}
               placeholder="Ej.: Avísame si va a helar y si llueve fuerte…"
-              onChange={(e) => setPromptText(e.target.value)}
+              onChange={(e) => setPromptText(e.target.value.slice(0, 500))}
             />
             <div className="mt-2 flex flex-wrap gap-2">
               {EXAMPLES.map((ex) => (
@@ -436,6 +450,45 @@ export function AccountBoard() {
                       </select>
                     </label>
                   </div>
+                  {(() => {
+                    const range = UMBRAL_RANGE[rule.tipo];
+                    const recommended = recommendedUmbral(rule.tipo, crop.id);
+                    const value = rule.umbral ?? recommended;
+                    const markPct = ((recommended - range.min) / (range.max - range.min)) * 100;
+                    return (
+                      <label className="mt-3 block text-xs font-extrabold text-ink-soft">
+                        Umbral ({range.unit})
+                        <div className="relative mt-2">
+                          <input
+                            type="range"
+                            min={range.min}
+                            max={range.max}
+                            step={rule.tipo === "helada" ? 0.5 : 1}
+                            value={value}
+                            className="w-full accent-brand-green-900"
+                            onChange={(e) => {
+                              const umbral = Number(e.target.value);
+                              setRules((r) => ({
+                                ...r,
+                                rules: r.rules.map((x, i) => (i === idx ? { ...x, umbral } : x)),
+                              }));
+                            }}
+                          />
+                          <span
+                            className="pointer-events-none absolute top-0 h-3 w-0.5 -translate-x-1/2 bg-brand-orange-500"
+                            style={{ left: `${markPct}%` }}
+                            title={`Recomendado: ${recommended}`}
+                          />
+                        </div>
+                        <span className="mt-1 flex justify-between font-semibold text-ink">
+                          <span>
+                            {value} {range.unit}
+                          </span>
+                          <span className="text-ink-soft">Recomendado: {recommended}</span>
+                        </span>
+                      </label>
+                    );
+                  })()}
                 </li>
               ))}
             </ul>

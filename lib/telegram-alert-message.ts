@@ -1,17 +1,58 @@
 import { SEMAFORO_LABEL } from "@/lib/glossary";
-import { formatHourAmPm, formatInt, formatTempC, rainPercent } from "@/lib/format";
+import { dayKeyPe, dayLabelPe, formatHourAmPm, formatInt, formatTempC, rainPercent } from "@/lib/format";
 import { highestLevel } from "@/lib/message";
 import type { AlertRulesTemplate } from "@/lib/alert-rules";
 import type { SemaforoDetails } from "@/lib/types";
 import type { ForecastHour } from "@/lib/types";
+import type { Level } from "@/lib/types";
 
 const EMOJI = { verde: "🟢", amarillo: "🟡", rojo: "🔴" } as const;
+const RANK: Record<Level, number> = { verde: 0, amarillo: 1, rojo: 2 };
 
 function windWord(ms: number) {
   if (ms < 1.5) return "calma";
   if (ms < 4) return "suave";
   if (ms < 7) return "moderado";
   return "fuerte";
+}
+
+function formatRangeLabel(startIso: string, endIso: string) {
+  const startLabel = formatHourAmPm(startIso);
+  const endLabel = formatHourAmPm(endIso);
+  const startDay = dayLabelPe(startIso).toLowerCase();
+  const endDay = dayLabelPe(endIso).toLowerCase();
+  if (dayKeyPe(startIso) === dayKeyPe(endIso)) {
+    return `${startDay} ${startLabel} a ${endLabel}`;
+  }
+  return `${startDay} ${startLabel} a ${endDay} ${endLabel}`;
+}
+
+/** Nivel general = el más alto entre las reglas incluidas (helada/hongo/lluvia/viento). */
+export function alertTopLevel(
+  details: SemaforoDetails,
+  rules: AlertRulesTemplate,
+  hours?: ForecastHour[],
+): Level {
+  const want = new Set(rules.rules.map((r) => r.tipo));
+  if (want.size === 0) {
+    want.add("helada");
+    want.add("hongo");
+  }
+  let top: Level = "verde";
+  const bump = (l: Level) => {
+    if (RANK[l] > RANK[top]) top = l;
+  };
+  if (want.has("helada")) bump(details.s1.level);
+  if (want.has("hongo")) bump(details.s2.level);
+  if (want.has("lluvia") && hours?.length) {
+    const peak = Math.max(0, ...hours.map((h) => rainPercent(h.precip_prob)));
+    bump(peak >= 70 ? "rojo" : peak >= 40 ? "amarillo" : "verde");
+  }
+  if (want.has("viento") && hours?.length) {
+    const avg = hours.reduce((s, h) => s + Math.hypot(h.u, h.v), 0) / hours.length;
+    bump(avg >= 7 ? "rojo" : avg >= 4 ? "amarillo" : "verde");
+  }
+  return top;
 }
 
 export function buildTelegramAlertMessage(opts: {
@@ -24,7 +65,7 @@ export function buildTelegramAlertMessage(opts: {
   shortPhrase?: string;
 }) {
   const { details, rules, districtId, districtName } = opts;
-  const top = highestLevel(details.s1.level, details.s2.level);
+  const top = alertTopLevel(details, rules, opts.hours);
   const phrase =
     opts.shortPhrase ||
     (top === "verde"
@@ -56,23 +97,24 @@ export function buildTelegramAlertMessage(opts: {
     let peak = 0;
     let start = opts.hours[0];
     let end = opts.hours[0];
-    for (const h of opts.hours) {
-      const p = rainPercent(h.precip_prob);
-      if (p >= peak) {
-        peak = p;
-        end = h;
-        if (p === peak) start = start || h;
-      }
-    }
     const rainy = opts.hours.filter((h) => rainPercent(h.precip_prob) >= 50);
     if (rainy.length) {
       start = rainy[0];
       end = rainy[rainy.length - 1];
       peak = Math.max(...rainy.map((h) => rainPercent(h.precip_prob)));
+    } else {
+      for (const h of opts.hours) {
+        const p = rainPercent(h.precip_prob);
+        if (p >= peak) {
+          peak = p;
+          start = h;
+          end = h;
+        }
+      }
     }
     const rainLevel = peak >= 70 ? "rojo" : peak >= 40 ? "amarillo" : "verde";
     lines.push(
-      `🌧️ Lluvia: ${SEMAFORO_LABEL[rainLevel]} — ${formatInt(peak)} % entre ${formatHourAmPm(start.valid_utc)} y ${formatHourAmPm(end.valid_utc)}`,
+      `🌧️ Lluvia: ${SEMAFORO_LABEL[rainLevel]} — ${formatInt(peak)} % entre ${formatRangeLabel(start.valid_utc, end.valid_utc)}`,
     );
   }
   if (want.has("viento") && opts.hours?.length) {

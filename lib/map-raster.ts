@@ -5,12 +5,22 @@ import { colorFor, scaleRange, type MapVariable } from "@/lib/map-colors";
 const OUT_W = 700;
 const OUT_H = 1400;
 
+function sampleNearest(field: Float32Array, shape: number[], row: number, col: number, hour = 0) {
+  const h = shape.length === 3 ? shape[1] : shape[0];
+  const w = shape.length === 3 ? shape[2] : shape[1];
+  const hourI = Math.max(0, Math.min(shape.length === 3 ? shape[0] - 1 : 0, Math.floor(hour)));
+  const r = Math.max(0, Math.min(h - 1, Math.round(row)));
+  const c = Math.max(0, Math.min(w - 1, Math.round(col)));
+  if (shape.length === 3) return field[(hourI * h + r) * w + c];
+  return field[r * w + c];
+}
+
 /** Genera PNG data-URL de la grilla (no se recalcula al mover el mapa). */
 export function renderGridRaster(
   grid: DecodedGrid,
   variable: MapVariable,
   hourF: number,
-  options?: { compareSplit?: number; useRefLeft?: boolean },
+  options?: { compareSplit?: number; useRefLeft?: boolean; nearest?: boolean },
 ): string {
   const canvas = document.createElement("canvas");
   canvas.width = OUT_W;
@@ -28,6 +38,7 @@ export function renderGridRaster(
   const refSpec = grid.meta.fields.t_ref27_c;
   const img = ctx.createImageData(OUT_W, OUT_H);
   const splitX = options?.useRefLeft ? OUT_W * (options.compareSplit ?? 0.5) : -1;
+  const nearest = Boolean(options?.nearest);
 
   for (let y = 0; y < OUT_H; y++) {
     // Image source: y=0 is north (top). Grid row0 is south → invert.
@@ -36,7 +47,11 @@ export function renderGridRaster(
       const col = (x / (OUT_W - 1)) * (cols - 1);
       let value: number;
       if (options?.useRefLeft && x < splitX && variable === "t_c" && ref && refSpec) {
-        value = sampleHourBlend(ref, refSpec.shape, row, col, hourNow);
+        value = nearest
+          ? sampleNearest(ref, refSpec.shape, row, col, Math.floor(hourNow))
+          : sampleHourBlend(ref, refSpec.shape, row, col, hourNow);
+      } else if (nearest) {
+        value = sampleNearest(field, spec.shape, row, col, Math.floor(hourNow));
       } else {
         value = sampleHourBlend(field, spec.shape, row, col, hourNow);
       }

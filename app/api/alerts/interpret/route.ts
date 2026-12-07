@@ -1,4 +1,6 @@
 import { clampAlertRules, AlertRulesTemplateSchema } from "@/lib/alert-rules";
+import { readSession } from "@/lib/account-session";
+import { clientIp, rateLimit } from "@/lib/ip-rate-limit";
 
 export const maxDuration = 15;
 
@@ -49,13 +51,24 @@ function tryParse(raw: string) {
 }
 
 export async function POST(request: Request) {
+  const session = await readSession();
+  if (!session) {
+    const limited = rateLimit(`interpret:${clientIp(request)}`, 10, 60 * 60 * 1000);
+    if (!limited.ok) {
+      return Response.json(
+        { error: "Demasiados intentos. Espera un rato o conecta tu cuenta." },
+        { status: 429, headers: { "Retry-After": String(limited.retryAfterSec) } },
+      );
+    }
+  }
+
   let body: { text?: string; cropName?: string };
   try {
     body = await request.json();
   } catch {
     return Response.json({ error: "JSON inválido." }, { status: 400 });
   }
-  const text = body.text?.trim() || "";
+  const text = (body.text ?? "").trim().slice(0, 500);
   if (text.length < 4) {
     return Response.json({ error: "Escribe con tus palabras qué quieres que te avisemos." }, { status: 400 });
   }

@@ -54,8 +54,9 @@ function isoFromStamp(stamp: string) {
 }
 
 function dayLabel(stamp: string) {
+  const iso = isoFromStamp(stamp);
   const key = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit" }).format(
-    new Date(isoFromStamp(stamp)),
+    new Date(iso),
   );
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit" }).format(
     new Date(),
@@ -63,13 +64,10 @@ function dayLabel(stamp: string) {
   const tmr = new Date();
   tmr.setDate(tmr.getDate() + 1);
   const tmrKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit" }).format(tmr);
-  const after = new Date();
-  after.setDate(after.getDate() + 2);
-  const afterKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit" }).format(after);
   if (key === today) return "Hoy";
   if (key === tmrKey) return "Mañana";
-  if (key === afterKey) return "Pasado";
-  return new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", weekday: "short" }).format(new Date(isoFromStamp(stamp)));
+  const raw = new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", weekday: "long" }).format(new Date(iso));
+  return raw.charAt(0).toLocaleUpperCase("es-PE") + raw.slice(1);
 }
 
 function windDeg(u: number, v: number) {
@@ -197,6 +195,34 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         },
         map.getLayer("hillshade") ? "hillshade" : undefined,
       );
+      // Lugares del estilo base por encima de los datos; distritos encima de todo.
+      map.getStyle().layers?.forEach((layer) => {
+        const id = layer.id.toLowerCase();
+        if (layer.type !== "symbol") return;
+        const isPlace =
+          id.includes("place") ||
+          id.includes("city") ||
+          id.includes("town") ||
+          id.includes("village") ||
+          id.includes("hamlet") ||
+          id.includes("settlement");
+        if (isPlace) {
+          try {
+            map.moveLayer(layer.id);
+          } catch {
+            /* ignore */
+          }
+        }
+      });
+      for (const id of ["ak-towns-dot", "ak-towns-label"]) {
+        if (map.getLayer(id)) {
+          try {
+            map.moveLayer(id);
+          } catch {
+            /* ignore */
+          }
+        }
+      }
     }
   }
 
@@ -338,6 +364,32 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
 
       updateRaster();
       updateTowns();
+      // Lugares base encima de datos; distritos encima de todo.
+      map.getStyle().layers?.forEach((layer) => {
+        const id = layer.id.toLowerCase();
+        if (layer.type !== "symbol") return;
+        const isPlace =
+          id.includes("place") ||
+          id.includes("city") ||
+          id.includes("town") ||
+          id.includes("village") ||
+          id.includes("hamlet") ||
+          id.includes("settlement");
+        if (isPlace) {
+          try {
+            map.moveLayer(layer.id);
+          } catch {
+            /* ignore */
+          }
+        }
+      });
+      for (const id of ["ak-towns-dot", "ak-towns-label"]) {
+        try {
+          map.moveLayer(id);
+        } catch {
+          /* ignore */
+        }
+      }
       map.once("idle", () => {
         updateRaster();
         updateTowns();

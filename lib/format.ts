@@ -35,7 +35,7 @@ export function formatHourAmPm(isoOrHhMm: string) {
   } else {
     raw = HOUR.format(new Date(isoOrHhMm));
   }
-  // Normaliza espacios (incl. NBSP de es-PE) y deja "6 a. m." / "6 p. m."
+  // Normaliza espacios (incl. NBSP de es-PE). Sin punto final: evita "a. m.." en frases.
   let out = raw
     .toLowerCase()
     .replace(/[\u00a0\u202f]/g, " ")
@@ -43,7 +43,9 @@ export function formatHourAmPm(isoOrHhMm: string) {
     .replace(":00", "")
     .trim();
   out = out.replace(/\.+$/, "");
-  if (/\ba\.\s*m$/i.test(out) || /\bp\.\s*m$/i.test(out)) out = `${out}.`;
+  if (/\ba\.\s*m$/i.test(out) || /\bp\.\s*m$/i.test(out)) {
+    out = out.replace(/\s*m$/i, " m.");
+  }
   return out;
 }
 
@@ -72,6 +74,21 @@ export function dayKeyPe(iso: string) {
   }).format(new Date(iso));
 }
 
+function capitalizePe(s: string) {
+  if (!s) return s;
+  return s.charAt(0).toLocaleUpperCase("es-PE") + s.slice(1);
+}
+
+/** Nombre del día en español Perú (p. ej. "Viernes"). */
+export function weekdayLongPe(iso: string) {
+  return capitalizePe(
+    new Intl.DateTimeFormat("es-PE", {
+      timeZone: "America/Lima",
+      weekday: "long",
+    }).format(new Date(iso)),
+  );
+}
+
 export function dayLabelPe(iso: string, nowIso?: string) {
   const key = dayKeyPe(iso);
   const nowKey = dayKeyPe(nowIso ?? new Date().toISOString());
@@ -79,11 +96,5 @@ export function dayLabelPe(iso: string, nowIso?: string) {
   const tomorrowKey = dayKeyPe(tomorrow.toISOString());
   if (key === nowKey) return "Hoy";
   if (key === tomorrowKey) return "Mañana";
-  const after = new Date(tomorrow.getTime() + 24 * 3600 * 1000);
-  if (key === dayKeyPe(after.toISOString())) return "Pasado";
-  return new Intl.DateTimeFormat("es-PE", {
-    timeZone: "America/Lima",
-    weekday: "short",
-    day: "numeric",
-  }).format(new Date(iso));
+  return weekdayLongPe(iso);
 }

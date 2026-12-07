@@ -92,10 +92,7 @@ export function createBot(token: string) {
           await ctx.reply(result.reason);
           return;
         }
-        const text = await statusText(chatId);
-        await ctx.reply(
-          `Listo: tu cuenta web quedó asociada a este chat. Recibirás el resumen a la hora que elegiste y un aviso si el semáforo sube.\n\n${text}`,
-        );
+        await ctx.reply("Listo, tu cuenta de AgroKallpa quedó conectada. Te avisaremos aquí.");
       } catch (err) {
         console.error("link_ consume", err);
         await ctx.reply("No pude asociar tu cuenta ahora. Genera otro enlace desde agrokallpa.vercel.app/mi-cuenta.");

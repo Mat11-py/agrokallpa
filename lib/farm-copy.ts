@@ -1,6 +1,8 @@
+import { CROP_THRESHOLDS } from "@/lib/crop-thresholds";
 import { SEMAFORO_LABEL } from "@/lib/glossary";
 import { formatHourAmPm, formatInt, formatTempC } from "@/lib/format";
 import { highestLevel } from "@/lib/message";
+import type { CropId } from "@/lib/crops";
 import type { Level, SemaforoDetails } from "@/lib/types";
 
 export function frostHeadline(districtName: string, details: SemaforoDetails) {
@@ -28,19 +30,13 @@ function RANK(level: Level) {
 }
 
 export function frostAdvice(details: SemaforoDetails) {
-  const crop = details.crop_name.toLowerCase();
-  const canopy = details.s1.t_canopy;
-  if (details.crop_id === "papa" || details.crop_id === "flores") {
-    const leaf = canopy === null ? details.s1.t_min_2m - 1.8 : canopy;
-    if (leaf > -1) {
-      return `La ${crop.includes("papa") ? "papa" : "flor"} se daña si las hojas bajan de −1 °C. Esta noche no llegarán (${formatTempC(leaf)} en las hojas).`;
-    }
-    return `Las hojas pueden bajar a ${formatTempC(leaf)}. Cubre almácigos y protege lo más sensible.`;
+  const th = CROP_THRESHOLDS[details.crop_id as CropId];
+  const x = th.frostDamageC;
+  const t = details.s1.t_min_2m;
+  if (t > x) {
+    return `Se daña bajo ${formatTempC(x)}. Esta noche llega a ${formatTempC(t)}: aún faltan ${formatInt(t - x)} °C.`;
   }
-  if (details.s1.t_min_2m >= 7) {
-    return `La palta se afecta bajo 7 °C. Esta noche llega a ${formatTempC(details.s1.t_min_2m)}.`;
-  }
-  return `La palta puede sufrir bajo 7 °C. Esta noche: ${formatTempC(details.s1.t_min_2m)}.`;
+  return `Se daña bajo ${formatTempC(x)}. Esta noche llega a ${formatTempC(t)}: está en zona de daño.`;
 }
 
 export function pathogenAdvice(details: SemaforoDetails) {

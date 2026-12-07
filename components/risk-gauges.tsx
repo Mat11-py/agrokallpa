@@ -116,8 +116,8 @@ export function FrostThermometer({
   const gap = leafTempC - damage;
   const phrase =
     gap > 0.2
-      ? `Faltan ${Math.round(gap)} °C para que tus ${th.shortName} se dañen`
-      : `Tus ${th.shortName} están en zona de daño`;
+      ? `Faltan ${Math.round(gap)} °C para que tus ${th.shortName} se dañen (bajo ${formatTempC(damage)})`
+      : `Tus ${th.shortName} están en zona de daño (bajo ${formatTempC(damage)})`;
 
   const zones: Zone[] = [
     {
@@ -160,12 +160,12 @@ export function FrostThermometer({
           {SEMAFORO_LABEL[level]}
         </span>
       </div>
-      <p className="mb-2 text-xs font-semibold text-ink-soft">Pasa el mouse por cada color para ver qué significa</p>
+      <p className="mb-2 text-xs font-semibold text-ink-soft">Toca o pasa el mouse sobre cada color para ver qué significa</p>
       <GaugeZones
         zones={zones}
         markerPct={pos}
-        markerLabel={`En las hojas: ${formatTempC(leafTempC)}`}
-        ariaLabel={`Termómetro de helada: ${formatTempC(leafTempC)} en las hojas`}
+        markerLabel={`Temperatura: ${formatTempC(leafTempC)}`}
+        ariaLabel={`Termómetro de helada: ${formatTempC(leafTempC)}`}
       />
       <div className="mt-1 flex justify-between text-xs font-semibold text-ink-soft">
         <span>−5 °C</span>
@@ -228,7 +228,7 @@ export function FungusBar({
   return (
     <div>
       <div className="mb-2 flex items-center gap-1.5 text-sm font-extrabold">
-        {pathogen}
+        Humedad alta
         <span
           className="ml-auto text-xs font-bold"
           style={{ color: level === "verde" ? "#1E8E3E" : level === "amarillo" ? "#7a5a00" : "#D93025" }}
@@ -236,12 +236,12 @@ export function FungusBar({
           {SEMAFORO_LABEL[level]}
         </span>
       </div>
-      <p className="mb-2 text-xs font-semibold text-ink-soft">Pasa el mouse por cada color para ver qué significa</p>
+      <p className="mb-2 text-xs font-semibold text-ink-soft">Toca o pasa el mouse sobre cada color para ver qué significa</p>
       <GaugeZones
         zones={zones}
         markerPct={pos}
         markerLabel={`${streakHours} h seguidas`}
-        ariaLabel={`Barra de humedad alta: ${streakHours} horas seguidas`}
+        ariaLabel={`Barra de ${pathogen}: ${streakHours} horas seguidas`}
       />
       <div className="mt-1 flex justify-between text-xs font-semibold text-ink-soft">
         <span>0 h</span>
@@ -249,7 +249,7 @@ export function FungusBar({
         <span>12+ h</span>
       </div>
       <p className="mt-2 text-sm font-semibold leading-snug text-ink">
-        La racha más larga será de {streakHours} horas. El hongo necesita {need} o más.
+        La racha más larga será de {streakHours} horas. Necesita {need} horas o más.
       </p>
     </div>
   );

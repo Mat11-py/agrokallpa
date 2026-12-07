@@ -180,6 +180,7 @@ function HourSlider({
     e.preventDefault();
   }
 
+  const [activeShortcut, setActiveShortcut] = useState<string | null>(null);
   const shortcuts: { label: string; target: number; run: () => void }[] = [
     { label: "Ahora", target: nowIdx, run: onNow },
     { label: "Lo más frío", target: summary.coldestIdx, run: () => onChange(summary.coldestIdx) },
@@ -203,13 +204,19 @@ function HourSlider({
         aria-valuemax={n - 1}
         aria-valuenow={idx}
         aria-valuetext={`${formatHourAmPm(active.valid_utc)}, ${formatTempC(active.t_c)}, ${skyPhrase(active)}`}
-        className="mt-3 cursor-pointer select-none rounded-xl px-5 pb-1 pt-6"
+        className="mt-3 cursor-pointer select-none rounded-xl px-5 pb-2 pt-7"
         style={{ touchAction: "pan-y" }}
-        onPointerDown={onPointerDown}
+        onPointerDown={(e) => {
+          setActiveShortcut(null);
+          onPointerDown(e);
+        }}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        onKeyDown={onKeyDown}
+        onKeyDown={(e) => {
+          setActiveShortcut(null);
+          onKeyDown(e);
+        }}
       >
         <div ref={trackRef} className="relative">
           {nowIdx >= 0 ? (
@@ -255,7 +262,7 @@ function HourSlider({
             <span className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-brand-green-900 shadow-md" />
           </span>
 
-          <div className="relative mt-2 h-4 text-[10px] font-bold text-ink-soft">
+          <div className="relative mt-5 h-4 text-[10px] font-bold text-ink-soft">
             {hours.map((h, i) =>
               peruHour(h.valid_utc) % 6 === 0 ? (
                 <span key={h.valid_utc} className="absolute top-0 -translate-x-1/2 whitespace-nowrap" style={{ left: pos(i) }}>
@@ -282,21 +289,27 @@ function HourSlider({
       ) : null}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {shortcuts.map((s) => (
-          <button
-            key={s.label}
-            type="button"
-            onClick={s.run}
-            aria-pressed={s.target === idx}
-            className={`min-h-10 rounded-full border px-3.5 text-xs font-extrabold transition-colors duration-150 ${
-              s.target === idx
-                ? "border-brand-green-900 bg-brand-lime-soft text-brand-green-900"
-                : "border-card-border bg-card hover:bg-brand-lime-soft/60"
-            }`}
-          >
-            {s.label}
-          </button>
-        ))}
+        {shortcuts.map((s) => {
+          const pressed = activeShortcut === s.label && s.target === idx;
+          return (
+            <button
+              key={s.label}
+              type="button"
+              onClick={() => {
+                setActiveShortcut(s.label);
+                s.run();
+              }}
+              aria-pressed={pressed}
+              className={`min-h-10 rounded-full border px-3.5 text-xs font-extrabold transition-colors duration-150 ${
+                pressed
+                  ? "border-brand-green-900 bg-brand-lime-soft text-brand-green-900"
+                  : "border-card-border bg-card hover:bg-brand-lime-soft/60"
+              }`}
+            >
+              {s.label}
+            </button>
+          );
+        })}
       </div>
     </section>
   );
@@ -407,7 +420,7 @@ function WhatWillHappen({
     windText = (
       <>
         {avgWord === "calma" ? "Casi sin viento" : `Viento ${avgWord}`} casi todo el día; lo más fuerte ({peakWord}) a las{" "}
-        <b>{formatHourAmPm(peakWind.valid_utc)}</b>.
+        <b>{formatHourAmPm(peakWind.valid_utc)}</b>
       </>
     );
 
@@ -552,7 +565,7 @@ export function ForecastBoard() {
 
   if (!win || !summary) {
     return (
-      <main id="contenido" className="mx-auto w-full max-w-5xl px-4 py-5 sm:py-8">
+      <main id="contenido" className="mx-auto w-full max-w-none px-4 py-5 sm:px-6 sm:py-8">
         <h1 className="text-2xl font-extrabold tracking-tight">Pronóstico</h1>
         <p className="mt-6 text-sm font-semibold">Aún no hay horas para mostrar.</p>
       </main>
@@ -576,7 +589,7 @@ export function ForecastBoard() {
   const coldestLeaf = Math.min(...hours.map((h) => riskOf(risks, h).leafC));
 
   return (
-    <main id="contenido" className="mx-auto w-full max-w-5xl px-4 py-5 sm:py-8">
+    <main id="contenido" className="mx-auto w-full max-w-none px-4 py-5 sm:px-6 sm:py-8">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Pronóstico</h1>
