@@ -7,7 +7,8 @@ setWorkerUrl("/maplibre-gl-worker.mjs");
 import "maplibre-gl/dist/maplibre-gl.css";
 import { DISTRICTS } from "@/lib/districts";
 import { decodeGrid, gridIndex, sampleBilinear, type DecodedGrid } from "@/lib/grid";
-import { colorFor, formatMapValue, legendStops, MAP_LABEL, scaleRange, type MapVariable } from "@/lib/map-colors";
+import { buildContours, contourLevels, legendBands } from "@/lib/map-contours";
+import { colorFor, formatMapValue, MAP_LABEL, scaleRange, type MapVariable } from "@/lib/map-colors";
 import { formatHourPe } from "@/lib/time";
 import { gridPublicUrl } from "@/lib/supabase/public";
 
@@ -65,6 +66,9 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
   const [popup, setPopup] = useState<string | null>(null);
   const [compareOn, setCompareOn] = useState(false);
   const [compareSplit, setCompareSplit] = useState(0.5);
+  const [highlightBand, setHighlightBand] = useState<{ lo: number; hi: number } | null>(null);
+  const highlightRef = useRef<{ lo: number; hi: number } | null>(null);
+  highlightRef.current = highlightBand;
 
   useEffect(() => {
     const url = gridPublicUrl();
@@ -147,14 +151,58 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       }
       const style = map.getStyle();
       style?.layers?.forEach((layer) => {
+        const id = layer.id.toLowerCase();
         if (layer.type === "symbol") {
           try {
             map.setLayoutProperty(layer.id, "visibility", "none");
           } catch {
-            /* ignore missing layers */
+            /* ignore */
+          }
+        }
+        if (layer.type === "line" && (id.includes("boundary") || id.includes("admin") || id.includes("border"))) {
+          try {
+            map.setPaintProperty(layer.id, "line-color", "#FFFFFF");
+            map.setPaintProperty(layer.id, "line-width", 1);
+            map.setPaintProperty(layer.id, "line-opacity", 0.85);
+          } catch {
+            /* ignore */
+          }
+        }
+        if (layer.type === "line" && (id.includes("water") || id.includes("river") || id.includes("stream"))) {
+          try {
+            map.setPaintProperty(layer.id, "line-color", "#E8F4FC");
+            map.setPaintProperty(layer.id, "line-width", 1.2);
+            map.setPaintProperty(layer.id, "line-opacity", 0.9);
+          } catch {
+            /* ignore */
           }
         }
       });
+      if (!map.getSource("ak-boundaries")) {
+        map.addSource("ak-boundaries", { type: "geojson", data: "/map-boundaries.geojson" });
+        map.addLayer({
+          id: "ak-boundaries-halo",
+          type: "line",
+          source: "ak-boundaries",
+          paint: { "line-color": "#14301B", "line-width": 3, "line-opacity": 0.35 },
+        });
+        map.addLayer({
+          id: "ak-boundaries-line",
+          type: "line",
+          source: "ak-boundaries",
+          paint: {
+            "line-color": [
+              "match",
+              ["get", "kind"],
+              "river",
+              "#E3F1FC",
+              "#FFFFFF",
+            ],
+            "line-width": ["match", ["get", "kind"], "river", 2, 1.2],
+            "line-opacity": 0.95,
+          },
+        });
+      }
       draw();
     });
     map.on("move", draw);
@@ -290,7 +338,17 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
             g = Math.round(g * shade);
             bl = Math.round(bl * shade);
           }
-          a = 178;
+          if (
+            fieldName === "tmin_night" &&
+            value < 0 &&
+            (Math.floor(x / step) + Math.floor(y / step)) % 2 === 0
+          ) {
+            r = Math.round(r * 0.75 + 255 * 0.25);
+            g = Math.round(g * 0.75 + 255 * 0.25);
+            bl = Math.round(bl * 0.75 + 255 * 0.25);
+          }
+          const band = highlightRef.current;
+          a = band && (value < band.lo || value >= band.hi) ? 45 : 178;
         }
         for (let dy = 0; dy < step; dy++) {
           for (let dx = 0; dx < step; dx++) {
@@ -320,6 +378,46 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       ctx.font = "700 12px Nunito Sans, sans-serif";
       ctx.fillText("Global ~27 km", 8, 18);
       ctx.fillText("AgroKallpa 3 km", Math.min(cssW - 110, splitX + 8), 18);
+    }
+
+    if (!compareOnRef.current) {
+      const levels = contourLevels(fieldName);
+      const segs = buildContours(field, spec.shape, hourNow, levels);
+      const lats = current.meta.wrf_lats;
+      const lons = current.meta.wrf_lons;
+      const labeled = new Set<number>();
+      for (const seg of segs) {
+        const latA = lats[0] + (seg.a[0] / (lats.length - 1)) * (lats[lats.length - 1] - lats[0]);
+        const lonA = lons[0] + (seg.a[1] / (lons.length - 1)) * (lons[lons.length - 1] - lons[0]);
+        const latB = lats[0] + (seg.b[0] / (lats.length - 1)) * (lats[lats.length - 1] - lats[0]);
+        const lonB = lons[0] + (seg.b[1] / (lons.length - 1)) * (lons[lons.length - 1] - lons[0]);
+        const pA = map.project([lonA, latA]);
+        const pB = map.project([lonB, latB]);
+        const thick = seg.level === 0 ? 2.2 : 1;
+        ctx.strokeStyle = seg.level === 0 ? "rgba(20,48,22,0.85)" : "rgba(251,248,241,0.55)";
+        ctx.lineWidth = thick;
+        ctx.beginPath();
+        ctx.moveTo(pA.x, pA.y);
+        ctx.lineTo(pB.x, pB.y);
+        ctx.stroke();
+        const labelKey = Math.round(seg.a[0] * 3 + seg.a[1] * 5 + seg.level * 11);
+        if (!labeled.has(seg.level) && labelKey % 23 === 0) {
+          labeled.add(seg.level);
+          const midX = (pA.x + pB.x) / 2;
+          const midY = (pA.y + pB.y) / 2;
+          if (midX > 8 && midY > 8 && midX < cssW - 8 && midY < cssH - 8) {
+            ctx.fillStyle = "rgba(20,48,22,0.8)";
+            ctx.font = "700 10px Nunito Sans, sans-serif";
+            const text =
+              fieldName === "rh"
+                ? `${seg.level}%`
+                : fieldName === "wind_speed"
+                  ? `${seg.level}`
+                  : `${seg.level}°`;
+            ctx.fillText(text, midX + 2, midY - 2);
+          }
+        }
+      }
     }
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduceMotion && current.fields.u && current.fields.v) {
@@ -459,7 +557,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
   useEffect(() => {
     paint();
     refreshPins();
-  }, [grid, hour, variable, selectedDistrict, compareOn, compareSplit]);
+  }, [grid, hour, variable, selectedDistrict, compareOn, compareSplit, highlightBand]);
 
   useEffect(() => {
     rafRef.current = requestAnimationFrame(tickWind);
@@ -488,7 +586,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
   const hours = grid?.meta.hours_utc ?? [];
   const stamp = hours[hour];
   const range = grid?.fields[variable] ? scaleRange(variable, grid.fields[variable]!) : null;
-  const stops = legendStops(variable);
+  const bands = legendBands(variable);
   const dayMarks = hours
     .map((h, i) => ({ i, label: dayLabel(h) }))
     .filter((m, idx, arr) => idx === 0 || m.label !== arr[idx - 1].label);
@@ -510,7 +608,10 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
                 : "border-card-border bg-card text-ink"
             }`}
             aria-pressed={item === variable}
-            onClick={() => setVariable(item)}
+            onClick={() => {
+              setVariable(item);
+              setHighlightBand(null);
+            }}
           >
             {MAP_LABEL[item]}
           </button>
@@ -552,16 +653,36 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       {error ? <p className="mt-2 text-sm font-bold">{error}</p> : null}
       {range ? (
         <div className="mt-2">
-          <div
-            className="h-2 w-full"
-            style={{
-              background: `linear-gradient(90deg, ${stops.map((s) => `rgb(${s.rgb.join(",")})`).join(", ")})`,
-            }}
-            aria-hidden
-          />
+          <p className="mb-1 text-xs font-semibold text-ink-soft">{MAP_LABEL[variable]} · toca una banda</p>
+          <div className="flex h-3 w-full overflow-hidden rounded-md border border-card-border" role="list">
+            {bands.map((band) => {
+              const [cr, cg, cb] = colorFor(variable, band.mid, range.min, range.max);
+              const active = highlightBand?.lo === band.lo;
+              return (
+                <button
+                  key={`${band.lo}-${band.hi}`}
+                  type="button"
+                  role="listitem"
+                  title={`${Math.round(band.lo)} a ${Math.round(band.hi)}`}
+                  aria-pressed={active}
+                  className={`min-w-0 flex-1 transition-opacity duration-150 ${active ? "opacity-100 ring-2 ring-inset ring-brand-green-900" : "opacity-90 hover:opacity-100"}`}
+                  style={{ background: `rgb(${cr},${cg},${cb})` }}
+                  onMouseEnter={() => setHighlightBand(band)}
+                  onMouseLeave={() => setHighlightBand(null)}
+                  onFocus={() => setHighlightBand(band)}
+                  onBlur={() => setHighlightBand(null)}
+                  onClick={() => setHighlightBand((cur) => (cur?.lo === band.lo ? null : band))}
+                />
+              );
+            })}
+          </div>
           <p className="mt-1 flex justify-between text-xs font-semibold text-ink-soft">
             <span>{Math.round(range.min)}</span>
-            <span>{MAP_LABEL[variable]}</span>
+            <span>
+              {highlightBand
+                ? `${Math.round(highlightBand.lo)} – ${Math.round(highlightBand.hi)}`
+                : MAP_LABEL[variable]}
+            </span>
             <span>{Math.round(range.max)}</span>
           </p>
         </div>

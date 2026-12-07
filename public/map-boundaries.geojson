@@ -1,0 +1,41 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "kind": "domain", "name": "Dominio del modelo" },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-78.033, -10.264],
+          [-77.104, -10.264],
+          [-77.104, -8.403],
+          [-78.033, -8.403],
+          [-78.033, -10.264]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "river", "name": "Río Santa (trazo aproximado)" },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-77.55, -10.05],
+          [-77.53, -9.85],
+          [-77.52, -9.65],
+          [-77.53, -9.53],
+          [-77.58, -9.4],
+          [-77.62, -9.32],
+          [-77.68, -9.22],
+          [-77.74, -9.14],
+          [-77.78, -9.08],
+          [-77.82, -9.02],
+          [-77.86, -8.9],
+          [-77.9, -8.75],
+          [-77.95, -8.55]
+        ]
+      }
+    }
+  ]
+}
