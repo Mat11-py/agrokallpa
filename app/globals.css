@@ -214,6 +214,19 @@ body {
   white-space: pre-wrap;
 }
 
+.map-pin {
+  background: var(--snow);
+  color: var(--brand-green-900);
+  border: 1.5px solid var(--brand-green-900);
+  border-radius: 0.5rem;
+  font: 800 0.7rem/1.2 var(--font-nunito), "Nunito Sans", sans-serif;
+  padding: 0.2rem 0.35rem;
+}
+
+.maplibregl-canvas {
+  outline: none;
+}
+
 .demo-banner {
   background: var(--snow);
   color: var(--ink);

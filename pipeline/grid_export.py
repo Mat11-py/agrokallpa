@@ -15,7 +15,7 @@ from rules import NIGHT_HOURS, parse_utc, to_peru
 
 MAX_BYTES = 1_500_000
 MAGIC = b"AKG1"
-FIELD_ORDER = ("t_c", "rh", "wind_speed", "u", "v", "tmin_night")
+FIELD_ORDER = ("t_c", "rh", "wind_speed", "u", "v", "tmin_night", "dem_m")
 
 
 def _quantize(values: np.ndarray) -> tuple[np.ndarray, float, float]:
@@ -30,14 +30,17 @@ def _quantize(values: np.ndarray) -> tuple[np.ndarray, float, float]:
 
 
 def _delta_encode(q: np.ndarray) -> np.ndarray:
-    d = q.astype(np.int32)
+    """Keep the leading sample on each axis; store neighbor deltas after it."""
+    d = q.astype(np.int32).copy()
     if d.ndim == 3:
-        d = np.diff(d, axis=2, prepend=d[:, :, :1])
-        d = np.diff(d, axis=1, prepend=d[:, :1, :])
-        d = np.diff(d, axis=0, prepend=d[:1, :, :])
+        d[:, :, 1:] = np.diff(d, axis=2)
+        d[:, 1:, :] = np.diff(d, axis=1)
+        d[1:, :, :] = np.diff(d, axis=0)
     elif d.ndim == 2:
-        d = np.diff(d, axis=1, prepend=d[:, :1])
-        d = np.diff(d, axis=0, prepend=d[:1, :])
+        d[:, 1:] = np.diff(d, axis=1)
+        d[1:, :] = np.diff(d, axis=0)
+    if d.min() < -32767 or d.max() > 32767:
+        raise RuntimeError("Un delta de la grilla no cabe en int16.")
     return d.astype(np.int16)
 
 
@@ -75,6 +78,7 @@ def build_grid_payload(
         "u": u,
         "v": v,
         "tmin_night": tmin_night,
+        "dem_m": np.asarray(static["dem"], dtype=np.float32),
     }
 
     wrf_lats = np.asarray(static["wrf_lats"], dtype=np.float64)

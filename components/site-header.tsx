@@ -1,6 +1,6 @@
 import Image from "next/image";
 
-export function SiteHeader() {
+export function SiteHeader({ updated }: { updated: string }) {
   return (
     <header className="brand-bar">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2 px-3 py-2 sm:gap-4 sm:px-4 sm:py-3">
@@ -18,7 +18,7 @@ export function SiteHeader() {
           Alertas agroclimáticas a 3 km para Áncash
         </p>
         <p className="w-full text-xs font-semibold sm:ml-auto sm:w-auto sm:text-right">
-          Actualizado: datos de ejemplo
+          {updated}
           <span className="mt-0.5 block font-medium opacity-90">hora Perú · UTC-5</span>
         </p>
         <a className="telegram-cta shrink-0 text-xs sm:text-sm" href="#paso-telegram">

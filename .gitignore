@@ -25,6 +25,9 @@ pipeline/out/
 # vercel
 .vercel
 
+# supabase cli
+supabase/.temp/
+
 # impeccable-live-ignore-start
 .impeccable/hook.cache.json
 .impeccable/hook.pending.json

@@ -5,10 +5,10 @@ import { useRef, useState } from "react";
 export function OtherCropDialog({ districtId }: { districtId: string }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [crop, setCrop] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
   function open() {
-    setSaved(false);
+    setStatus("idle");
     dialogRef.current?.showModal();
   }
 
@@ -16,10 +16,22 @@ export function OtherCropDialog({ districtId }: { districtId: string }) {
     dialogRef.current?.close();
   }
 
-  function submit(event: React.FormEvent) {
+  async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!crop.trim()) return;
-    setSaved(true);
+    setStatus("saving");
+    try {
+      const res = await fetch("/api/suggest-crop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ crop: crop.trim(), district_id: districtId }),
+      });
+      if (!res.ok) throw new Error("save");
+      setStatus("saved");
+      setCrop("");
+    } catch {
+      setStatus("error");
+    }
   }
 
   return (
@@ -48,20 +60,30 @@ export function OtherCropDialog({ districtId }: { districtId: string }) {
               onChange={(e) => setCrop(e.target.value)}
               placeholder="Ejemplo: maíz choclo"
               required
+              maxLength={80}
             />
           </label>
           <p className="text-xs text-ink-soft">Distrito actual: {districtId}</p>
-          {saved ? (
+          {status === "saved" ? (
             <p className="text-sm font-bold text-brand-green-900" role="status">
-              Sugerencia anotada en esta vista de ejemplo. El guardado real llega con Supabase.
+              Sugerencia guardada. No hay cálculo para ese cultivo.
+            </p>
+          ) : null}
+          {status === "error" ? (
+            <p className="text-sm font-bold text-[color:var(--semaforo-rojo)]" role="alert">
+              No se pudo guardar. Revisa la conexión e inténtalo de nuevo.
             </p>
           ) : null}
           <div className="flex justify-end gap-2">
             <button type="button" className="rounded-lg px-3 py-2 text-sm font-bold" onClick={close}>
               Cerrar
             </button>
-            <button type="submit" className="rounded-lg bg-brand-green-900 px-3 py-2 text-sm font-extrabold text-snow">
-              Enviar sugerencia
+            <button
+              type="submit"
+              className="rounded-lg bg-brand-green-900 px-3 py-2 text-sm font-extrabold text-snow disabled:opacity-60"
+              disabled={status === "saving"}
+            >
+              {status === "saving" ? "Guardando…" : "Enviar sugerencia"}
             </button>
           </div>
         </form>

@@ -25,3 +25,21 @@ def test_grid_payload_under_size_limit(tmp_path):
     size = write_grid(payload, path)
     assert size <= MAX_BYTES
     assert path.read_bytes()[:4] == MAGIC
+
+    import gzip
+    import json
+    import struct
+
+    raw_file = path.read_bytes()
+    meta_len = struct.unpack("<I", raw_file[4:8])[0]
+    meta = json.loads(raw_file[8 : 8 + meta_len])
+    packed = gzip.decompress(raw_file[8 + meta_len :])
+    spec = meta["fields"]["t_c"]
+    delta = np.frombuffer(packed[spec["byte_offset"] : spec["byte_offset"] + spec["byte_length"]], dtype="<i2")
+    q = delta.reshape(tuple(spec["shape"])).astype(np.int32)
+    q = np.cumsum(q, axis=2)
+    q = np.cumsum(q, axis=1)
+    q = np.cumsum(q, axis=0)
+    decoded = spec["offset"] + q * spec["scale"]
+    expected = pred[..., 1] - 273.15
+    assert np.max(np.abs(decoded - expected)) < 0.05

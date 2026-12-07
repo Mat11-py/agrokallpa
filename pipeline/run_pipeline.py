@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
 from gfs_fetch import fetch_district_extras, fetch_gfs_grid, load_districts, load_static
 from grid_export import build_grid_payload, write_grid
 from rules import dew_point_c, evaluate_all, parse_utc
+from notify import notify_after_run
 from store import (
     insert_forecasts,
     insert_run,
@@ -215,6 +216,11 @@ def run(local_only: bool = False) -> int:
             insert_semaforos(run_id, semaforos)
             mark_run(run_id, "ok", grid_path=stored)
             stage("supabase", t0)
+            try:
+                notify_after_run(run_id, now_utc=now)
+            except Exception as notify_exc:  # noqa: BLE001
+                log(f"notify falló sin tumbar la corrida: {notify_exc}")
+            stage("alertas", t0)
         else:
             log("Sin credenciales de Supabase: la corrida quedó solo en pipeline/out.")
 

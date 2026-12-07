@@ -1,57 +1,88 @@
-import type { HourPoint } from "@/lib/demo";
+"use client";
+
+import {
+  CartesianGrid,
+  ComposedChart,
+  Legend,
+  Line,
+  ReferenceArea,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import type { HourPoint } from "@/lib/types";
+
+type Row = HourPoint & { key: string };
+
+function bands(rows: Row[], key: "frost" | "pathogen") {
+  const ranges: { x1: string; x2: string }[] = [];
+  let start: string | null = null;
+  rows.forEach((row, i) => {
+    if (row[key] && start === null) start = row.key;
+    const closing = start !== null && (!row[key] || i === rows.length - 1);
+    if (closing && start) {
+      const end = row[key] ? row.key : rows[i - 1]?.key;
+      if (end) ranges.push({ x1: start, x2: end });
+      start = null;
+    }
+  });
+  return ranges;
+}
 
 export function HourlyChart({ hours }: { hours: HourPoint[] }) {
-  const width = 640;
-  const height = 220;
-  const pad = { l: 36, r: 36, t: 16, b: 28 };
-  const innerW = width - pad.l - pad.r;
-  const innerH = height - pad.t - pad.b;
-  const tMin = Math.min(...hours.map((h) => h.t), 0);
-  const tMax = Math.max(...hours.map((h) => h.t), 16);
-  const x = (i: number) => pad.l + (i / (hours.length - 1)) * innerW;
-  const yT = (v: number) => pad.t + ((tMax - v) / (tMax - tMin || 1)) * innerH;
-  const yR = (v: number) => pad.t + ((100 - v) / 100) * innerH;
-  const tLine = hours.map((h, i) => `${x(i)},${yT(h.t)}`).join(" ");
-  const rLine = hours.map((h, i) => `${x(i)},${yR(h.rh)}`).join(" ");
-  const refLine = hours.map((h, i) => `${x(i)},${yT(h.tRef)}`).join(" ");
+  if (hours.length === 0) {
+    return <p className="text-sm font-semibold">No hay horas para este distrito.</p>;
+  }
+
+  const data: Row[] = hours.map((h, i) => ({ ...h, key: `${i}` }));
+  const frostBands = bands(data, "frost");
+  const pathogenBands = bands(data, "pathogen");
 
   return (
     <figure className="m-0">
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-label="Evolución horaria de ejemplo de temperatura y humedad">
-        {hours.map((h, i) =>
-          h.frost || h.pathogen ? (
-            <rect
-              key={h.hour}
-              x={x(i) - innerW / hours.length / 2}
-              y={pad.t}
-              width={innerW / hours.length}
-              height={innerH}
-              fill={h.frost ? "rgb(217 48 37 / 0.12)" : "rgb(0 120 204 / 0.12)"}
+      <div className="h-64 w-full sm:h-72">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid stroke="#d5e0d4" strokeDasharray="3 3" />
+            {frostBands.map((band) => (
+              <ReferenceArea key={`f-${band.x1}-${band.x2}`} x1={band.x1} x2={band.x2} yAxisId="t" fill="#d93025" fillOpacity={0.12} />
+            ))}
+            {pathogenBands.map((band) => (
+              <ReferenceArea key={`p-${band.x1}-${band.x2}`} x1={band.x1} x2={band.x2} yAxisId="t" fill="#0078cc" fillOpacity={0.12} />
+            ))}
+            <XAxis dataKey="key" tickFormatter={(v) => data[Number(v)]?.hour ?? ""} interval={5} tick={{ fill: "#2a4a2e", fontSize: 11 }} />
+            <YAxis yAxisId="t" tick={{ fill: "#00540c", fontSize: 11 }} width={36} />
+            <YAxis yAxisId="rh" orientation="right" domain={[0, 100]} tick={{ fill: "#0078cc", fontSize: 11 }} width={32} />
+            <Tooltip
+              formatter={(value, name) => [
+                typeof value === "number" ? value.toFixed(1).replace(".", ",") : String(value ?? ""),
+                String(name),
+              ]}
+              labelFormatter={(label) => {
+                const row = data[Number(label)];
+                return row ? `${row.hour} hora Perú` : "";
+              }}
             />
-          ) : null,
-        )}
-        <polyline fill="none" stroke="#8aa08c" strokeWidth="1.5" strokeDasharray="5 4" points={refLine} />
-        <polyline fill="none" stroke="#00540C" strokeWidth="2.4" points={tLine} />
-        <polyline fill="none" stroke="#0078CC" strokeWidth="2.4" points={rLine} />
-        {hours.map((h, i) =>
-          i % 3 === 0 ? (
-            <text key={h.hour} x={x(i)} y={height - 8} textAnchor="middle" fontSize="10" fill="#2a4a2e">
-              {h.hour}
-            </text>
-          ) : null,
-        )}
-      </svg>
-      <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-ink-soft">
-        <span>
-          <i className="mr-1 inline-block h-0.5 w-4 align-middle bg-brand-green-900" /> T (°C)
-        </span>
-        <span>
-          <i className="mr-1 inline-block h-0.5 w-4 align-middle bg-brand-blue-700" /> Humedad (%)
-        </span>
-        <span>
-          <i className="mr-1 inline-block h-0.5 w-4 align-middle border-t border-dashed border-[#8aa08c]" /> Ref. 27 km
-        </span>
-        <span>Sombra: horas que cruzan umbral del cultivo</span>
+            <Legend />
+            <Line yAxisId="t" type="monotone" dataKey="t" name="T (°C)" stroke="#00540c" strokeWidth={2.4} dot={false} />
+            <Line yAxisId="rh" type="monotone" dataKey="rh" name="Humedad (%)" stroke="#0078cc" strokeWidth={2.4} dot={false} />
+            <Line
+              yAxisId="t"
+              type="monotone"
+              dataKey="tRef"
+              name="Ref. 27 km"
+              stroke="#8aa08c"
+              strokeWidth={1.5}
+              strokeDasharray="5 4"
+              dot={false}
+              connectNulls
+            />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      <figcaption className="mt-2 text-xs font-semibold text-ink-soft">
+        Sombra roja: madrugada bajo el umbral de helada. Sombra azul: hora favorable al patógeno. Horas en Perú.
       </figcaption>
     </figure>
   );
