@@ -1,4 +1,6 @@
 import { randomBytes } from "crypto";
+import type { AlertRulesTemplate } from "@/lib/alert-rules";
+import { horaResumenFromTemplate, recommendedRules } from "@/lib/alert-rules";
 import { adminSupabase } from "@/lib/supabase/admin";
 
 export type AlertPrefsDraft = {
@@ -6,6 +8,8 @@ export type AlertPrefsDraft = {
   helada: number | null;
   hora: string;
   inmediato: boolean;
+  promptText?: string | null;
+  rules?: AlertRulesTemplate | null;
 };
 
 export type AccountSnapshot = {
@@ -20,7 +24,7 @@ export type AccountSnapshot = {
   prefs: AlertPrefsDraft | null;
 };
 
-const ALLOWED_HOURS = new Set(["05:00", "17:00", "18:00", "19:00", "20:00"]);
+const ALLOWED_HOURS = new Set(["05:00", "06:00", "17:00", "18:00", "19:00", "20:00"]);
 
 export function normalizeHora(hora: string | undefined | null) {
   return hora && ALLOWED_HOURS.has(hora) ? hora : "18:00";
@@ -91,13 +95,20 @@ export async function upsertPrimaryFarm(
 
 export async function upsertPrefs(farmId: string, prefs: AlertPrefsDraft) {
   const sb = adminSupabase();
+  const rules = prefs.mode === "personalizado" ? prefs.rules ?? recommendedRules() : recommendedRules();
+  const hora =
+    prefs.mode === "personalizado" && prefs.rules
+      ? normalizeHora(horaResumenFromTemplate(prefs.rules))
+      : normalizeHora(prefs.hora);
   const { error } = await sb.from("alert_prefs").upsert(
     {
       farm_id: farmId,
       mode: prefs.mode,
       helada_umbral_c: prefs.mode === "personalizado" ? prefs.helada : null,
-      hora_resumen: normalizeHora(prefs.hora),
+      hora_resumen: hora,
       inmediato: prefs.inmediato,
+      prompt_text: prefs.mode === "personalizado" ? prefs.promptText ?? null : null,
+      rules_json: rules,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "farm_id" },
@@ -127,6 +138,8 @@ export async function loadAccount(telegramId: number): Promise<AccountSnapshot> 
         helada: data.helada_umbral_c === null ? null : Number(data.helada_umbral_c),
         hora: normalizeHora(data.hora_resumen as string),
         inmediato: Boolean(data.inmediato),
+        promptText: (data.prompt_text as string | null) ?? null,
+        rules: (data.rules_json as AlertRulesTemplate | null) ?? null,
       };
     }
   }

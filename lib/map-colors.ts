@@ -46,7 +46,22 @@ export const MAP_LABEL: Record<MapVariable, string> = {
   t_c: "Temperatura",
   rh: "Humedad",
   wind_speed: "Viento",
-  tmin_night: "Mínima noche",
+  tmin_night: "Frío de madrugada",
+};
+
+export const MAP_LEGEND_ENDS: Record<MapVariable, { top: string; bottom: string }> = {
+  t_c: { top: "Calor", bottom: "Helada" },
+  tmin_night: { top: "Calor", bottom: "Helada" },
+  rh: { top: "Húmedo", bottom: "Seco" },
+  wind_speed: { top: "Fuerte", bottom: "Calma" },
+};
+
+export const MAP_HELP_TERM: Record<MapVariable | "compare", "temperatura" | "humedad" | "viento" | "frio-madrugada" | "comparar"> = {
+  t_c: "temperatura",
+  rh: "humedad",
+  wind_speed: "viento",
+  tmin_night: "frio-madrugada",
+  compare: "comparar",
 };
 
 export const MAP_UNIT: Record<MapVariable, string> = {

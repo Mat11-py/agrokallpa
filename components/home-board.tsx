@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { CordilleraBg } from "@/components/cordillera-bg";
 import { useFarm } from "@/components/farm-provider";
+import { HelpTip } from "@/components/help-tip";
 import { IconFrost, IconLeaf, LevelIcon } from "@/components/icons";
-import { RiskMeter } from "@/components/risk-meter";
+import { FrostThermometer, FungusBar } from "@/components/risk-gauges";
 import { frostAdvice, heroPhrase, pathogenAdvice, topLevel } from "@/lib/farm-copy";
 import { dayKeyPe, dayLabelPe, formatHourAmPm, formatTempC } from "@/lib/format";
+import { SEMAFORO_LABEL, levelHelpTerm, pathogenTerm } from "@/lib/glossary";
 import { getCrop } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
-import { LEVEL_LABEL, LEVEL_LABEL_S2 } from "@/lib/types";
 
 export function HomeBoard() {
   const { bundle, districtId, cropId } = useFarm();
@@ -44,6 +45,7 @@ export function HomeBoard() {
 
   const details = semaforo.details;
   const top = topLevel(details);
+  const leafTemp = details.s1.t_canopy ?? details.s1.t_min_2m - (crop.usesCanopy ? 1.8 : 0);
 
   return (
     <main id="contenido" className="mx-auto w-full max-w-5xl px-4 py-5 sm:py-8">
@@ -53,7 +55,11 @@ export function HomeBoard() {
           <div className="min-w-0 max-w-2xl flex-1">
             <p className={`level-chip level-${top}`}>
               <LevelIcon level={top} className="h-5 w-5" />
-              {top === details.s1.level ? LEVEL_LABEL[details.s1.level] : LEVEL_LABEL_S2[details.s2.level]}
+              {SEMAFORO_LABEL[top]}
+              <HelpTip
+                term={levelHelpTerm(top === details.s2.level && RANK(details.s2.level) > RANK(details.s1.level) ? "hongo" : "helada", top)}
+                className="ml-1"
+              />
             </p>
             <div className="mt-3 flex items-start gap-2 sm:block">
               <h1 className="min-w-0 flex-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{heroPhrase(district.name, details)}</h1>
@@ -86,32 +92,38 @@ export function HomeBoard() {
               <h2 className="flex items-center gap-2 text-lg font-extrabold">
                 <IconFrost className="h-5 w-5" />
                 Helada
+                <HelpTip term="helada" />
               </h2>
               <p className="mt-1 text-sm text-ink-soft">Esta noche y mañana en la madrugada</p>
             </div>
             <p className={`level-chip level-${details.s1.level}`}>
               <LevelIcon level={details.s1.level} className="h-4 w-4" />
-              {LEVEL_LABEL[details.s1.level]}
+              {SEMAFORO_LABEL[details.s1.level]}
+              <HelpTip term={levelHelpTerm("helada", details.s1.level)} className="ml-1" />
             </p>
           </div>
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <dl>
+          <dl className="mt-4 space-y-2">
+            <div>
+              <dt className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-ink-soft">
+                Lo más frío del aire <HelpTip term="lo-mas-frio" />
+              </dt>
+              <dd className="text-2xl font-extrabold">{formatTempC(details.s1.t_min_2m)}</dd>
+            </div>
+            {details.s1.t_canopy !== null ? (
               <div>
-                <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">Lo más frío del aire</dt>
-                <dd className="text-2xl font-extrabold">{formatTempC(details.s1.t_min_2m)}</dd>
+                <dt className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-ink-soft">
+                  En las hojas <HelpTip term="en-las-hojas" />
+                </dt>
+                <dd className="text-lg font-extrabold">{formatTempC(details.s1.t_canopy)}</dd>
               </div>
-              {details.s1.t_canopy !== null ? (
-                <div className="mt-2">
-                  <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">En las hojas</dt>
-                  <dd className="text-lg font-extrabold">{formatTempC(details.s1.t_canopy)}</dd>
-                </div>
-              ) : null}
-              <div className="mt-2">
-                <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">Hora</dt>
-                <dd className="text-base font-extrabold">{formatHourAmPm(details.s1.t_min_hour_pe)}</dd>
-              </div>
-            </dl>
-            <RiskMeter level={details.s1.level} label="Nivel de helada" />
+            ) : null}
+            <div>
+              <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">Hora</dt>
+              <dd className="text-base font-extrabold">{formatHourAmPm(details.s1.t_min_hour_pe)}</dd>
+            </div>
+          </dl>
+          <div className="mt-4">
+            <FrostThermometer leafTempC={leafTemp} cropId={crop.id} level={details.s1.level} />
           </div>
           <p className="mt-3 text-sm leading-relaxed text-ink-soft">{frostAdvice(details)}</p>
           {details.s1.clear_sky ? <p className="mt-2 text-sm font-bold">Cielo despejado: más chance de helada radiativa.</p> : null}
@@ -123,17 +135,25 @@ export function HomeBoard() {
               <h2 className="flex items-center gap-2 text-lg font-extrabold">
                 <IconLeaf className="h-5 w-5" />
                 {details.s2.pathogen}
+                <HelpTip term={pathogenTerm(details.s2.pathogen)} />
               </h2>
-              <p className="mt-1 text-sm text-ink-soft">Humedad alta en los próximos 3 días</p>
+              <p className="mt-1 flex items-center gap-1 text-sm text-ink-soft">
+                Humedad alta en los próximos 3 días <HelpTip term="humedad-alta" />
+              </p>
             </div>
             <p className={`level-chip level-${details.s2.level}`}>
               <LevelIcon level={details.s2.level} className="h-4 w-4" />
-              {LEVEL_LABEL_S2[details.s2.level]}
+              {SEMAFORO_LABEL[details.s2.level]}
+              <HelpTip term={levelHelpTerm("hongo", details.s2.level)} className="ml-1" />
             </p>
           </div>
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <p className="text-3xl font-extrabold">{details.s2.streak_hours} h</p>
-            <RiskMeter level={details.s2.level} label={`Nivel de ${details.s2.pathogen}`} />
+          <div className="mt-4">
+            <FungusBar
+              streakHours={details.s2.streak_hours}
+              cropId={crop.id}
+              level={details.s2.level}
+              pathogen={details.s2.pathogen}
+            />
           </div>
           <p className="mt-3 text-sm leading-relaxed text-ink-soft">{pathogenAdvice(details)}</p>
         </article>

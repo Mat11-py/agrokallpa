@@ -7,11 +7,14 @@ setWorkerUrl("/maplibre-gl-worker.mjs");
 import "maplibre-gl/dist/maplibre-gl.css";
 import { DISTRICTS } from "@/lib/districts";
 import { decodeGrid, gridIndex, sampleHourBlend, type DecodedGrid } from "@/lib/grid";
+import { HelpTip } from "@/components/help-tip";
 import {
   colorFor,
   formatMapValue,
   legendValues,
+  MAP_HELP_TERM,
   MAP_LABEL,
+  MAP_LEGEND_ENDS,
   MAP_UNIT,
   scaleRange,
   type MapVariable,
@@ -104,6 +107,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
   const mapRef = useRef<Map | null>(null);
   const windRef = useRef<HTMLCanvasElement>(null);
   const gridRef = useRef<DecodedGrid | null>(null);
+  const mapReadyRef = useRef(false);
   const particlesRef = useRef<Particle[]>([]);
   const rafRef = useRef(0);
   const hourFRef = useRef(0);
@@ -161,7 +165,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
   function updateRaster() {
     const map = mapRef.current;
     const current = gridRef.current;
-    if (!map || !current || !map.isStyleLoaded()) return;
+    if (!map || !current || !mapReadyRef.current) return;
     const dataUrl = renderGridRaster(current, variableRef.current, hourFRef.current, {
       useRefLeft: compareRef.current.on,
       compareSplit: compareRef.current.split,
@@ -201,14 +205,15 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       style: "https://tiles.openfreemap.org/styles/positron",
       center: [-77.57, -9.33],
       zoom: 8.2,
-      maxZoom: 11,
+      minZoom: 7.5,
+      maxZoom: 13,
       maxBounds: [
-        [-78.08, -10.31],
-        [-77.05, -8.35],
+        [-78.033 - 0.5, -10.264 - 0.5],
+        [-77.104 + 0.5, -8.403 + 0.5],
       ],
       attributionControl: { compact: true },
     });
-    map.addControl(new NavigationControl({ showCompass: false }), "top-right");
+    map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
     mapRef.current = map;
 
     const ro = new ResizeObserver(() => {
@@ -217,6 +222,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
     ro.observe(host);
 
     map.on("load", () => {
+      mapReadyRef.current = true;
       map.fitBounds(
         [
           [-78.033, -10.264],
@@ -248,8 +254,22 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       map.getStyle().layers?.forEach((layer) => {
         const id = layer.id.toLowerCase();
         if (layer.type === "symbol") {
+          const isPlace =
+            id.includes("place") ||
+            id.includes("city") ||
+            id.includes("town") ||
+            id.includes("village") ||
+            id.includes("hamlet") ||
+            id.includes("settlement");
           try {
-            map.setLayoutProperty(layer.id, "visibility", "none");
+            if (isPlace) {
+              map.setLayoutProperty(layer.id, "visibility", "visible");
+              map.setPaintProperty(layer.id, "text-color", "#1B1B1B");
+              map.setPaintProperty(layer.id, "text-halo-color", "#FFFFFF");
+              map.setPaintProperty(layer.id, "text-halo-width", 1.5);
+            } else {
+              map.setLayoutProperty(layer.id, "visibility", "none");
+            }
           } catch {
             /* ignore */
           }
@@ -307,6 +327,10 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
 
       updateRaster();
       updateTowns();
+      map.once("idle", () => {
+        updateRaster();
+        updateTowns();
+      });
     });
 
     map.on("click", (event: MapMouseEvent) => {
@@ -593,7 +617,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
             key={item.id}
             type="button"
             aria-pressed={variable === item.id && !compareOn}
-            className={`rounded-full border px-3 py-2 text-left text-xs font-extrabold shadow-sm transition-colors duration-150 ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-left text-xs font-extrabold shadow-sm transition-colors duration-150 ${
               variable === item.id && !compareOn
                 ? "border-brand-green-900 bg-brand-lime-soft text-brand-green-900"
                 : "border-white/80 bg-card/95 text-ink"
@@ -604,12 +628,13 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
             }}
           >
             {MAP_LABEL[item.id]}
+            <HelpTip term={MAP_HELP_TERM[item.id]} />
           </button>
         ))}
         <button
           type="button"
           aria-pressed={compareOn}
-          className={`rounded-full border px-3 py-2 text-xs font-extrabold shadow-sm ${
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-extrabold shadow-sm ${
             compareOn ? "border-brand-green-900 bg-brand-lime-soft text-brand-green-900" : "border-white/80 bg-card/95"
           }`}
           onClick={() => {
@@ -617,7 +642,8 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
             setVariable("t_c");
           }}
         >
-          Comparar
+          Antes y ahora
+          <HelpTip term={MAP_HELP_TERM.compare} />
         </button>
         <button
           type="button"
@@ -631,21 +657,26 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         </button>
       </div>
 
-      <div className="absolute right-3 top-3 z-20 rounded-xl bg-card/95 p-2 shadow-sm">
-        <p className="mb-1 text-center text-[10px] font-extrabold text-ink-soft">{MAP_UNIT[variable]}</p>
-        <div className="flex items-stretch gap-1.5">
-          <div
-            className="h-40 w-3 rounded-full"
-            style={{
-              background: `linear-gradient(to top, ${legend
-                .map((v) => {
-                  const [r, g, b] = colorFor(variable, v, range.min, range.max);
-                  return `rgb(${r},${g},${b})`;
-                })
-                .join(",")})`,
-            }}
-          />
-          <div className="flex h-40 flex-col justify-between py-0.5 text-[10px] font-extrabold tabular-nums text-ink">
+      <div className="absolute right-3 top-3 z-20 rounded-xl bg-card/95 p-2.5 shadow-sm">
+        <p className="mb-1 text-center text-xs font-extrabold text-ink">{MAP_UNIT[variable]}</p>
+        <div className="flex items-stretch gap-2">
+          <div className="flex flex-col items-center gap-1">
+            <span className="text-[11px] font-extrabold text-ink-soft">{MAP_LEGEND_ENDS[variable].top}</span>
+            <div
+              className="w-3.5 rounded-full"
+              style={{
+                height: 240,
+                background: `linear-gradient(to top, ${legend
+                  .map((v) => {
+                    const [r, g, b] = colorFor(variable, v, range.min, range.max);
+                    return `rgb(${r},${g},${b})`;
+                  })
+                  .join(",")})`,
+              }}
+            />
+            <span className="text-[11px] font-extrabold text-ink-soft">{MAP_LEGEND_ENDS[variable].bottom}</span>
+          </div>
+          <div className="flex flex-col justify-between py-6 text-xs font-extrabold tabular-nums text-ink" style={{ height: 240 + 28 }}>
             {[...legend].reverse().map((v) => (
               <span key={v}>{Math.round(v)}</span>
             ))}

@@ -1,16 +1,9 @@
+import { SEMAFORO_LABEL } from "@/lib/glossary";
 import { formatHourAmPm, formatInt, formatTempC } from "@/lib/format";
 import { highestLevel } from "@/lib/message";
 import type { Level, SemaforoDetails } from "@/lib/types";
-import { LEVEL_LABEL, LEVEL_LABEL_S2 } from "@/lib/types";
-
-const S2_WORD: Record<Level, string> = {
-  verde: "bajo",
-  amarillo: "de vigilancia",
-  rojo: "alto",
-};
 
 export function frostHeadline(districtName: string, details: SemaforoDetails) {
-  // formatHourAmPm ya termina en "a. m." / "p. m."; no añadir otro punto.
   const hour = formatHourAmPm(details.s1.t_min_hour_pe);
   const temp = formatTempC(details.s1.t_min_2m);
   if (details.s1.level === "verde") {
@@ -27,8 +20,7 @@ export function heroPhrase(districtName: string, details: SemaforoDetails) {
   if (top === details.s1.level || RANK(details.s1.level) >= RANK(details.s2.level)) {
     return frostHeadline(districtName, details);
   }
-  const risk = S2_WORD[details.s2.level];
-  return `${details.s2.pathogen} en ${districtName}: riesgo ${risk}. ${details.s2.streak_hours} h seguidas de humedad alta en los próximos 3 días.`;
+  return `${details.s2.pathogen} en ${districtName}: ${SEMAFORO_LABEL[details.s2.level].toLowerCase()}. ${details.s2.streak_hours} h seguidas de humedad alta en los próximos 3 días.`;
 }
 
 function RANK(level: Level) {
@@ -52,16 +44,15 @@ export function frostAdvice(details: SemaforoDetails) {
 }
 
 export function pathogenAdvice(details: SemaforoDetails) {
-  const word = S2_WORD[details.s2.level];
-  const base = `${details.s2.pathogen}: ${formatInt(details.s2.streak_hours)} horas seguidas de humedad alta en los próximos 3 días. Riesgo ${word}.`;
+  const base = `${details.s2.pathogen}: ${formatInt(details.s2.streak_hours)} horas seguidas de humedad alta en los próximos 3 días. ${SEMAFORO_LABEL[details.s2.level]}.`;
   if (details.s2.rain_flag) {
     return `${base} Posible lluvia en 24 h: el producto de contacto se puede lavar.`;
   }
   return base;
 }
 
-export function levelChipLabel(kind: "s1" | "s2", level: Level) {
-  return kind === "s1" ? LEVEL_LABEL[level] : LEVEL_LABEL_S2[level];
+export function levelChipLabel(_kind: "s1" | "s2", level: Level) {
+  return SEMAFORO_LABEL[level];
 }
 
 export function topLevel(details: SemaforoDetails): Level {

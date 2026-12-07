@@ -1,3 +1,4 @@
+import type { AlertRulesTemplate } from "@/lib/alert-rules";
 import { clearSession, readSession, writeSession } from "@/lib/account-session";
 import { deleteAccount, loadAccount, normalizeHora, saveAccount } from "@/lib/account-store";
 import { CROP_IDS, type CropId } from "@/lib/crops";
@@ -26,6 +27,8 @@ export async function PUT(request: Request) {
     helada?: number | null;
     hora?: string;
     inmediato?: boolean;
+    promptText?: string | null;
+    rules?: AlertRulesTemplate | null;
   };
   try {
     body = await request.json();
@@ -48,6 +51,8 @@ export async function PUT(request: Request) {
         helada: mode === "personalizado" ? Number(body.helada ?? 0) : null,
         hora: normalizeHora(body.hora),
         inmediato: body.inmediato !== false,
+        promptText: body.promptText ?? null,
+        rules: body.rules ?? null,
       },
     });
     await writeSession({ telegramId: session.telegramId, nickname: account.nickname });

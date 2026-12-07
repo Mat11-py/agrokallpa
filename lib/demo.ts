@@ -107,14 +107,15 @@ export function getDemoConsult(cropId: CropId): DemoConsult {
   };
 }
 
+/** Escala única: Sin riesgo / Atento / Peligro (misma que lib/glossary). */
 export const LEVEL_LABEL: Record<Level, string> = {
-  verde: "Normal",
-  amarillo: "Precaución",
-  rojo: "Alerta",
+  verde: "Sin riesgo",
+  amarillo: "Atento",
+  rojo: "Peligro",
 };
 
 export const LEVEL_LABEL_S2: Record<Level, string> = {
-  verde: "Bajo",
-  amarillo: "Vigilancia",
-  rojo: "Riesgo alto",
+  verde: "Sin riesgo",
+  amarillo: "Atento",
+  rojo: "Peligro",
 };

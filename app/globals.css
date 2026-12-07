@@ -93,6 +93,118 @@ button:disabled {
   cursor: not-allowed;
 }
 
+.help-tip-bubble {
+  animation: ak-tip-in 150ms ease-out;
+}
+
+@keyframes ak-tip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .help-tip-bubble,
+  .risk-mark {
+    animation: none !important;
+  }
+}
+
+.risk-mark {
+  transition: left 300ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .risk-mark {
+    transition: none !important;
+  }
+}
+
+/* Escena del pronóstico: solo transform y opacity */
+.fs-fade {
+  transition: opacity 400ms ease-out;
+}
+
+.fs-move {
+  transition: transform 500ms ease-out;
+}
+
+.fs-move.fs-fade {
+  transition:
+    transform 500ms ease-out,
+    opacity 400ms ease-out;
+}
+
+.fs-drop {
+  animation: fs-drop var(--dur, 0.9s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  opacity: 0;
+}
+
+.fs-drift {
+  animation: fs-drift var(--dur, 18s) ease-in-out infinite alternate;
+}
+
+.fs-star {
+  animation: fs-twinkle var(--dur, 3s) ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+}
+
+@keyframes fs-drop {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(170px);
+    opacity: 0;
+  }
+}
+
+@keyframes fs-drift {
+  from {
+    transform: translateX(-10px);
+  }
+  to {
+    transform: translateX(14px);
+  }
+}
+
+@keyframes fs-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-fade,
+  .fs-move,
+  .fs-move.fs-fade {
+    transition: none !important;
+  }
+
+  .fs-drift,
+  .fs-star {
+    animation: none !important;
+  }
+
+  .fs-drop {
+    animation: none !important;
+    transform: translateY(var(--static-y, 40px));
+    opacity: 0.7;
+  }
+}
+
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--brand-lime-500) var(--cream);
@@ -397,6 +509,35 @@ button:disabled {
 
 .map-timeline {
   padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+}
+
+.map-fullscreen .maplibregl-ctrl-bottom-right {
+  bottom: 7.5rem;
+  right: 0.5rem;
+}
+
+.map-fullscreen .maplibregl-ctrl-bottom-left {
+  bottom: 7.5rem;
+}
+
+.telegram-connect {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  border-radius: 12px;
+  background: #229ed9;
+  color: #fff;
+  padding: 0.65rem 1.05rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+  border: none;
+  text-decoration: none;
+}
+
+.telegram-connect:hover {
+  filter: brightness(0.96);
 }
 
 @media (max-width: 1023px) {

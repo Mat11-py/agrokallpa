@@ -2,8 +2,8 @@ import type { DecodedGrid } from "@/lib/grid";
 import { sampleHourBlend } from "@/lib/grid";
 import { colorFor, scaleRange, type MapVariable } from "@/lib/map-colors";
 
-const OUT_W = 350;
-const OUT_H = 700;
+const OUT_W = 700;
+const OUT_H = 1400;
 
 /** Genera PNG data-URL de la grilla (no se recalcula al mover el mapa). */
 export function renderGridRaster(

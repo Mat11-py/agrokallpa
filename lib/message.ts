@@ -2,7 +2,7 @@ import type { Level, SemaforoDetails } from "@/lib/types";
 
 const RANK: Record<Level, number> = { verde: 0, amarillo: 1, rojo: 2 };
 const EMOJI: Record<Level, string> = { verde: "🟢", amarillo: "🟡", rojo: "🔴" };
-const S2_WORD: Record<Level, string> = { verde: "bajo", amarillo: "vigilancia", rojo: "riesgo alto" };
+const S2_WORD: Record<Level, string> = { verde: "Sin riesgo", amarillo: "Atento", rojo: "Peligro" };
 
 export function highestLevel(s1: Level, s2: Level): Level {
   return RANK[s1] >= RANK[s2] ? s1 : s2;

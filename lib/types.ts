@@ -73,14 +73,16 @@ export type HourPoint = {
   pathogen: boolean;
 };
 
+/** @deprecated usa SEMAFORO_LABEL de lib/glossary — escala única Sin riesgo / Atento / Peligro */
 export const LEVEL_LABEL: Record<Level, string> = {
-  verde: "Normal",
-  amarillo: "Precaución",
-  rojo: "Alerta",
+  verde: "Sin riesgo",
+  amarillo: "Atento",
+  rojo: "Peligro",
 };
 
+/** @deprecated usa SEMAFORO_LABEL — misma escala para helada y hongo */
 export const LEVEL_LABEL_S2: Record<Level, string> = {
-  verde: "Bajo",
-  amarillo: "Vigilancia",
-  rojo: "Riesgo alto",
+  verde: "Sin riesgo",
+  amarillo: "Atento",
+  rojo: "Peligro",
 };

@@ -160,9 +160,21 @@ def fetch_district_extras(districts: list[dict[str, Any]] | None = None) -> dict
         precip = _series(loc, "precipitation")
         raw_prob = (loc.get("hourly") or {}).get("precipitation_probability")
         if raw_prob is None or all(v is None for v in raw_prob):
-            prob = np.full(len(times), np.nan, dtype=np.float32)
+            # GFS a veces no trae probabilidad: estima suave desde precipitación (mm).
+            precip_arr = np.array([np.nan if v is None else float(v) for v in (precip.tolist() if hasattr(precip, "tolist") else precip)], dtype=np.float32)
+            if not np.isfinite(precip_arr).any():
+                prob = np.full(len(times), np.nan, dtype=np.float32)
+            else:
+                # 0 mm → 0 %, ≥2 mm → ~80 %, tope 95 % (nunca inventar 100 % plano).
+                prob = np.clip(precip_arr * 40.0, 0.0, 95.0).astype(np.float32)
+                prob[~np.isfinite(precip_arr)] = np.nan
         else:
-            prob = np.array([np.nan if v is None else v for v in raw_prob], dtype=np.float32)
+            prob = np.array([np.nan if v is None else float(v) for v in raw_prob], dtype=np.float32)
+            finite = prob[np.isfinite(prob)]
+            # Algunas series vienen en fracción 0–1.
+            if finite.size and float(np.nanmax(finite)) <= 1.0:
+                prob = prob * 100.0
+            prob = np.clip(prob, 0.0, 100.0).astype(np.float32)
         extras[district["id"]] = {
             "times": times,
             "cloud_cover": cloud,
