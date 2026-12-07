@@ -11,7 +11,6 @@ import {
   colorFor,
   formatMapValue,
   legendValues,
-  MAP_BLURB,
   MAP_LABEL,
   MAP_LEGEND_ENDS,
   MAP_UNIT,
@@ -682,9 +681,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
       </div>
 
       <div className="absolute right-3 top-3 z-20 rounded-xl bg-card/95 p-2.5 shadow-sm">
-        <p className="mb-1 text-center text-xs font-extrabold text-ink">
-          {compareOn ? "Antes y ahora" : MAP_LABEL[variable]} · {MAP_UNIT[variable]}
-        </p>
+        <p className="mb-1 text-center text-xs font-extrabold text-ink">{MAP_UNIT[variable]}</p>
         <div className="flex items-stretch gap-2">
           <div className="flex flex-col items-center gap-1">
             <span className="text-[11px] font-extrabold text-ink-soft">{MAP_LEGEND_ENDS[variable].top}</span>
@@ -707,31 +704,6 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
               <span key={v}>{Math.round(v)}</span>
             ))}
           </div>
-        </div>
-        <div className="mt-2 max-w-[11.5rem] border-t border-card-border pt-2">
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-ink-soft">
-              <span
-                className="h-2.5 w-2.5 rounded-sm"
-                style={{
-                  background: `rgb(${colorFor(variable, range.max, range.min, range.max).join(",")})`,
-                }}
-              />
-              {MAP_LEGEND_ENDS[variable].top}
-            </span>
-            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-ink-soft">
-              <span
-                className="h-2.5 w-2.5 rounded-sm"
-                style={{
-                  background: `rgb(${colorFor(variable, range.min, range.min, range.max).join(",")})`,
-                }}
-              />
-              {MAP_LEGEND_ENDS[variable].bottom}
-            </span>
-          </div>
-          <p className="text-[11px] font-semibold leading-snug text-ink-soft">
-            {compareOn ? MAP_BLURB.compare : MAP_BLURB[variable]}
-          </p>
         </div>
       </div>
 
