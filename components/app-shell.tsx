@@ -34,12 +34,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="app-shell min-h-full">
       <aside className="hidden border-r border-card-border bg-card lg:flex lg:flex-col lg:px-4 lg:py-5">
-        <Link href="/" className="flex items-center gap-2">
+        <Link href="/" className="flex shrink-0 items-center gap-2">
           <Image src="/brand/logo-agrokallpa.png" alt="AgroKallpa" width={2172} height={724} className="h-10 w-auto object-contain" priority />
         </Link>
-        <p className="mt-3 text-sm leading-snug text-ink-soft">El clima de tu chacra, noche a noche</p>
-        <p className="mt-2 text-xs font-semibold text-ink-soft">{updated}</p>
-        <nav className="mt-6 flex flex-col gap-1" aria-label="Secciones">
+        <p className="mt-3 shrink-0 text-sm leading-snug text-ink-soft">El clima de tu chacra, noche a noche</p>
+        <p className="mt-2 shrink-0 text-xs font-semibold text-ink-soft">{updated}</p>
+        <nav className="mt-6 flex min-h-0 flex-1 flex-col gap-1" aria-label="Secciones">
           {NAV.map((item) => {
             const Icon = item.icon;
             return (
@@ -50,7 +50,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        <div className="card mt-auto p-3">
+        <div className="card mt-auto shrink-0 p-3">
           <p className="text-xs font-bold uppercase tracking-wide text-ink-soft">Tu chacra</p>
           <p className="mt-1 text-sm font-extrabold">
             {district.name} · {crop.name}
