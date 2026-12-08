@@ -363,6 +363,92 @@ def _pref_hora_resumen(pref: dict[str, Any]) -> str | None:
     return _normalize_hora_slot(str(pref.get("hora_resumen") or "18:00"))
 
 
+def _resumen_solo_si_riesgo(pref: dict[str, Any]) -> bool:
+    resumen = _rules_obj(pref).get("resumen")
+    if isinstance(resumen, dict):
+        return bool(resumen.get("solo_si_riesgo"))
+    return False
+
+
+def _has_alert_risk(
+    pref: dict[str, Any],
+    s1: str,
+    s2: str,
+    lluvia_level: str = "verde",
+    viento_level: str = "verde",
+) -> bool:
+    """True si algún tipo activo está en Atento o Peligro."""
+    want = _wanted_tipos(pref)
+    if "helada" in want and RANK.get(s1, 0) > 0:
+        return True
+    if "hongo" in want and RANK.get(s2, 0) > 0:
+        return True
+    if "lluvia" in want and RANK.get(lluvia_level, 0) > 0:
+        return True
+    if "viento" in want and RANK.get(viento_level, 0) > 0:
+        return True
+    return False
+
+
+def _parse_hhmm(raw: str | None) -> int | None:
+    if not raw:
+        return None
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(raw).strip())
+    if not m:
+        return None
+    return int(m.group(1)) * 60 + int(m.group(2))
+
+
+def in_silence_window(peru: datetime, desde: str | None, hasta: str | None) -> bool:
+    """True si la hora Perú está en [desde, hasta) (soporta cruce de medianoche)."""
+    a = _parse_hhmm(desde)
+    b = _parse_hhmm(hasta)
+    if a is None or b is None:
+        return False
+    now_m = peru.hour * 60 + peru.minute
+    if a == b:
+        return False
+    if a < b:
+        return a <= now_m < b
+    return now_m >= a or now_m < b
+
+
+def _pref_silence(pref: dict[str, Any]) -> tuple[str | None, str | None]:
+    rules = _rules_obj(pref)
+    return (
+        rules.get("silencio_desde") if isinstance(rules.get("silencio_desde"), str) else None,
+        rules.get("silencio_hasta") if isinstance(rules.get("silencio_hasta"), str) else None,
+    )
+
+
+def _peligro_siempre(pref: dict[str, Any]) -> bool:
+    rules = _rules_obj(pref)
+    if "peligro_siempre" in rules:
+        return bool(rules["peligro_siempre"])
+    return True
+
+
+def _any_peligro(
+    helada_ok: bool,
+    hongo_ok: bool,
+    lluvia_ok: bool,
+    viento_ok: bool,
+    s1: str,
+    s2: str,
+    lluvia_level: str,
+    viento_level: str,
+) -> bool:
+    if helada_ok and s1 == "rojo":
+        return True
+    if hongo_ok and s2 == "rojo":
+        return True
+    if lluvia_ok and lluvia_level == "rojo":
+        return True
+    if viento_ok and viento_level == "rojo":
+        return True
+    return False
+
+
 def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
     """Avisos inmediatos cuando helada/hongo/lluvia/viento alcanzan umbral (respeta inmediato)."""
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
@@ -444,6 +530,24 @@ def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
                 "district_id", sub["district_id"]
             ).eq("crop_id", sub["crop_id"]).execute()
             continue
+        peru = now.astimezone(PERU)
+        silencio_desde, silencio_hasta = _pref_silence(pref)
+        if in_silence_window(peru, silencio_desde, silencio_hasta):
+            allow_peligro = _peligro_siempre(pref) and _any_peligro(
+                helada_ok,
+                hongo_ok,
+                lluvia_ok,
+                viento_ok,
+                sem["s1_level"],
+                sem["s2_level"],
+                lluvia_level,
+                viento_level,
+            )
+            if not allow_peligro:
+                sb.table("subscriptions").update({"last_levels": next_levels}).eq("chat_id", sub["chat_id"]).eq(
+                    "district_id", sub["district_id"]
+                ).eq("crop_id", sub["crop_id"]).execute()
+                continue
         text, source = compose_alert(
             districts.get(sub["district_id"], sub["district_id"]),
             details,
@@ -503,6 +607,11 @@ def notify_hourly(now_utc: datetime | None = None) -> None:
             continue
         prev = sub.get("last_levels") or {}
         if prev.get("daily_on") == today:
+            continue
+        if _resumen_solo_si_riesgo(pref) and not _has_alert_risk(
+            pref, sem["s1_level"], sem["s2_level"]
+        ):
+            # Sin riesgo: no enviar; no marcar daily_on para reintentar si aparece riesgo en la ventana.
             continue
         text, source = compose_alert(
             districts.get(sub["district_id"], sub["district_id"]),

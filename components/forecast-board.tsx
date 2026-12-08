@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import { useFarm } from "@/components/farm-provider";
 import { ForecastScene, SkyIcon } from "@/components/forecast-scene";
 import { FrostThermometer, FungusBar } from "@/components/risk-gauges";
+import { ShareButton } from "@/components/share-button";
 import { CROP_THRESHOLDS } from "@/lib/crop-thresholds";
 import { getCrop } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
@@ -586,6 +587,8 @@ export function ForecastBoard() {
   const fungusLevel = hours.reduce<Level>((lv, h) => maxLevel(lv, riskOf(risks, h).fungus), "verde");
   const coldestAir = Math.min(...hours.map((h) => riskOf(risks, h).frostCompareC));
 
+  const sharePhrase = `Pronóstico · ${SEMAFORO_LABEL[maxLevel(frostLevel, fungusLevel)]}: lo más frío ${formatTempC(coldestAir)}`;
+
   return (
     <main id="contenido" className="mx-auto w-full max-w-none px-4 py-5 sm:px-6 sm:py-8">
       <div className="flex items-start justify-between gap-3">
@@ -595,6 +598,15 @@ export function ForecastBoard() {
             El clima de {district.name} · {crop.name}, hora por hora.
           </p>
         </div>
+        <ShareButton
+          variant="chip"
+          level={maxLevel(frostLevel, fungusLevel)}
+          districtId={district.id}
+          districtName={district.name}
+          cropId={crop.id}
+          cropName={crop.name}
+          phrase={sharePhrase}
+        />
       </div>
 
       <div className="mt-5">

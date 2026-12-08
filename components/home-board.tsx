@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { AlertsModal } from "@/components/alerts-modal";
 import { CordilleraBg } from "@/components/cordillera-bg";
 import { useFarm } from "@/components/farm-provider";
 import { HelpTip } from "@/components/help-tip";
 import { IconFrost, IconLeaf, LevelIcon } from "@/components/icons";
 import { FrostThermometer, FungusBar } from "@/components/risk-gauges";
+import { ShareButton } from "@/components/share-button";
 import { heroPhrase, pathogenAdvice, topLevel } from "@/lib/farm-copy";
 import { buildDayWindows, pickNowMs } from "@/lib/forecast-day";
 import { formatHourAmPm, formatTempC } from "@/lib/format";
@@ -15,20 +17,30 @@ import { getCrop } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
 
 export function HomeBoard() {
-  const { bundle, districtId, cropId } = useFarm();
+  const { bundle, districtId, cropId, setFarm } = useFarm();
   const district = getDistrict(districtId);
   const crop = getCrop(cropId);
   const semaforo = bundle.semaforos.find((row) => row.district_id === district.id && row.crop_id === crop.id);
   const hours = bundle.forecasts.filter((row) => row.district_id === district.id);
   const start = bundle.run.created_at;
-  /** Misma ancla de hora que Pronóstico → misma mín/máx en “Hoy y esta noche”. */
   const [nowMs, setNowMs] = useState(() => pickNowMs(hours, start, Date.parse(start)));
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [linked, setLinked] = useState(false);
+
   useEffect(() => {
     const tick = () => setNowMs(pickNowMs(hours, start, Date.now()));
     tick();
     const id = window.setInterval(tick, 60_000);
     return () => window.clearInterval(id);
   }, [hours, start]);
+
+  useEffect(() => {
+    fetch("/api/account")
+      .then((r) => r.json())
+      .then((json: { linked?: boolean }) => setLinked(Boolean(json.linked)))
+      .catch(() => setLinked(false));
+  }, [alertsOpen]);
+
   const days = useMemo(
     () =>
       buildDayWindows(hours, nowMs).map((w) => {
@@ -56,8 +68,10 @@ export function HomeBoard() {
 
   const details = semaforo.details;
   const top = topLevel(details);
-  /** Misma base que rules.py (T 2 m) para el termómetro y "Faltan N °C". */
   const frostMarkTemp = details.s1.t_min_2m;
+  const phrase = heroPhrase(district.name, details);
+  const frostPhrase = `Helada: ${SEMAFORO_LABEL[details.s1.level]} · ${formatTempC(details.s1.t_min_2m)} a las ${formatHourAmPm(details.s1.t_min_hour_pe)}`;
+  const fungusPhrase = `${details.s2.pathogen}: ${SEMAFORO_LABEL[details.s2.level]} · ${details.s2.streak_hours} h de humedad`;
 
   return (
     <main id="contenido" className="mx-auto w-full max-w-5xl px-4 py-5 sm:py-8">
@@ -70,7 +84,7 @@ export function HomeBoard() {
               {SEMAFORO_LABEL[top]}
             </p>
             <div className="mt-3 flex items-start gap-2 sm:block">
-              <h1 className="min-w-0 flex-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{heroPhrase(district.name, details)}</h1>
+              <h1 className="min-w-0 flex-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{phrase}</h1>
               <div className="shrink-0 rounded-xl bg-card/80 p-1.5 sm:hidden">
                 {top === details.s2.level && RANK(details.s2.level) > RANK(details.s1.level) ? (
                   <IconLeaf className="h-7 w-7 text-semaforo-rojo" />
@@ -104,10 +118,21 @@ export function HomeBoard() {
               </h2>
               <p className="mt-1 text-sm text-ink-soft">Esta noche y mañana en la madrugada</p>
             </div>
-            <p className={`level-chip level-${details.s1.level}`}>
-              <LevelIcon level={details.s1.level} className="h-4 w-4" />
-              {SEMAFORO_LABEL[details.s1.level]}
-            </p>
+            <div className="flex items-center gap-2">
+              <p className={`level-chip level-${details.s1.level}`}>
+                <LevelIcon level={details.s1.level} className="h-4 w-4" />
+                {SEMAFORO_LABEL[details.s1.level]}
+              </p>
+              <ShareButton
+                variant="icon"
+                level={details.s1.level}
+                districtId={district.id}
+                districtName={district.name}
+                cropId={crop.id}
+                cropName={crop.name}
+                phrase={frostPhrase}
+              />
+            </div>
           </div>
           <dl className="mt-4 space-y-2">
             <div title={GLOSSARY["lo-mas-frio"]}>
@@ -143,10 +168,21 @@ export function HomeBoard() {
                 En los próximos 3 días
               </p>
             </div>
-            <p className={`level-chip level-${details.s2.level}`}>
-              <LevelIcon level={details.s2.level} className="h-4 w-4" />
-              {SEMAFORO_LABEL[details.s2.level]}
-            </p>
+            <div className="flex items-center gap-2">
+              <p className={`level-chip level-${details.s2.level}`}>
+                <LevelIcon level={details.s2.level} className="h-4 w-4" />
+                {SEMAFORO_LABEL[details.s2.level]}
+              </p>
+              <ShareButton
+                variant="icon"
+                level={details.s2.level}
+                districtId={district.id}
+                districtName={district.name}
+                cropId={crop.id}
+                cropName={crop.name}
+                phrase={fungusPhrase}
+              />
+            </div>
           </div>
           <div className="mt-4">
             <FungusBar
@@ -180,14 +216,55 @@ export function HomeBoard() {
         </div>
       </section>
 
-      <div className="mt-6 flex flex-wrap gap-3">
-        <a className="telegram-cta" href={`https://t.me/AgroKallpaBot?start=${district.id}_${crop.id}`} target="_blank" rel="noreferrer">
-          Recibir avisos en Telegram
-        </a>
-        <Link href={`/mapa?d=${districtId}&c=${cropId}`} className="inline-flex min-h-11 items-center rounded-xl border border-card-border px-4 text-sm font-extrabold text-brand-green-900">
+      <div className="mt-6 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-stretch">
+        <button
+          type="button"
+          className="telegram-cta col-span-2 !min-h-14 sm:col-span-1 sm:flex-1"
+          onClick={() => setAlertsOpen(true)}
+        >
+          {linked ? "🟢 Avisos activos · Editar" : "Recibir avisos en Telegram"}
+        </button>
+        <ShareButton
+          variant="row"
+          className="sm:w-auto"
+          level={top}
+          districtId={district.id}
+          districtName={district.name}
+          cropId={crop.id}
+          cropName={crop.name}
+          phrase={phrase}
+        />
+        <button
+          type="button"
+          className="hidden"
+          aria-hidden
+          tabIndex={-1}
+          title="PDF en Fase C"
+        >
+          PDF
+        </button>
+        <Link
+          href={`/mapa?d=${districtId}&c=${cropId}`}
+          className="col-span-3 inline-flex min-h-11 items-center justify-center rounded-xl border border-card-border px-4 text-sm font-extrabold text-brand-green-900 sm:col-span-1"
+        >
           Ver el mapa
         </Link>
       </div>
+
+      {alertsOpen ? (
+        <AlertsModal
+          key="alerts-open"
+          open
+          onClose={() => setAlertsOpen(false)}
+          districtId={district.id}
+          districtName={district.name}
+          cropId={crop.id}
+          cropName={crop.name}
+          details={details}
+          hours={hours.slice(0, 24)}
+          onFarmChange={setFarm}
+        />
+      ) : null}
     </main>
   );
 }

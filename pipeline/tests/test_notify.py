@@ -2,9 +2,13 @@ from datetime import datetime
 
 from notify import (
     PERU,
+    _has_alert_risk,
     _lluvia_level,
     _metric_rose,
+    _peligro_siempre,
+    _resumen_solo_si_riesgo,
     _viento_level,
+    in_silence_window,
     resumen_due,
     template_message,
     validate_alert_text,
@@ -93,3 +97,33 @@ def test_metric_rose_first_run_sends():
     assert _metric_rose({}, "lluvia", "amarillo") is True
     assert _metric_rose({"lluvia": "verde"}, "lluvia", "amarillo") is True
     assert _metric_rose({"lluvia": "amarillo"}, "lluvia", "amarillo") is False
+
+
+def test_resumen_solo_si_riesgo_skips_verde():
+    pref = {
+        "rules_json": {
+            "rules": [{"tipo": "helada", "avisar_desde": "atento"}],
+            "resumen": {"hora": "18:00", "activo": True, "solo_si_riesgo": True},
+        }
+    }
+    assert _resumen_solo_si_riesgo(pref) is True
+    assert _has_alert_risk(pref, "verde", "verde") is False
+    assert _has_alert_risk(pref, "amarillo", "verde") is True
+
+
+def test_silence_window_blocks_and_wraps_midnight():
+    assert in_silence_window(_peru(23, 0), "22:00", "06:00") is True
+    assert in_silence_window(_peru(5, 30), "22:00", "06:00") is True
+    assert in_silence_window(_peru(7, 0), "22:00", "06:00") is False
+    assert in_silence_window(_peru(14, 0), "12:00", "15:00") is True
+    assert in_silence_window(_peru(16, 0), "12:00", "15:00") is False
+
+
+def test_peligro_siempre_default_true():
+    assert _peligro_siempre({"rules_json": {}}) is True
+    assert _peligro_siempre({"rules_json": {"peligro_siempre": False}}) is False
+    # En silencio, Peligro sigue permitido si peligro_siempre
+    silent = in_silence_window(_peru(23, 30), "22:00", "06:00")
+    assert silent is True
+    allow = _peligro_siempre({"rules_json": {"peligro_siempre": True}})
+    assert allow is True

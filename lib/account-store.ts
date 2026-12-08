@@ -1,6 +1,13 @@
 import { randomBytes } from "crypto";
 import type { AlertRulesTemplate } from "@/lib/alert-rules";
-import { horaResumenFromTemplate, recommendedRules, RESUMEN_HORAS, snapResumenHora } from "@/lib/alert-rules";
+import {
+  applyRecommendedTipos,
+  clampAlertRules,
+  horaResumenFromTemplate,
+  recommendedRules,
+  RESUMEN_HORAS,
+  snapResumenHora,
+} from "@/lib/alert-rules";
 import { adminSupabase } from "@/lib/supabase/admin";
 
 export type AlertPrefsDraft = {
@@ -96,19 +103,33 @@ export async function upsertPrimaryFarm(
 
 export async function upsertPrefs(farmId: string, prefs: AlertPrefsDraft) {
   const sb = adminSupabase();
-  const rules = prefs.mode === "personalizado" ? prefs.rules ?? recommendedRules() : recommendedRules();
-  const hora =
-    prefs.mode === "personalizado" && prefs.rules
-      ? normalizeHora(horaResumenFromTemplate(prefs.rules))
-      : normalizeHora(prefs.hora);
+  let rules: AlertRulesTemplate;
+  try {
+    if (prefs.rules) {
+      const clamped = clampAlertRules(prefs.rules);
+      rules = prefs.mode === "personalizado" ? clamped : applyRecommendedTipos(clamped);
+    } else {
+      rules = {
+        ...recommendedRules(),
+        resumen: {
+          ...recommendedRules().resumen,
+          hora: normalizeHora(prefs.hora) as AlertRulesTemplate["resumen"]["hora"],
+        },
+        inmediato: prefs.inmediato,
+      };
+    }
+  } catch {
+    rules = recommendedRules();
+  }
+  const hora = normalizeHora(horaResumenFromTemplate(rules));
   const { error } = await sb.from("alert_prefs").upsert(
     {
       farm_id: farmId,
       mode: prefs.mode,
       helada_umbral_c: prefs.mode === "personalizado" ? prefs.helada : null,
       hora_resumen: hora,
-      inmediato: prefs.inmediato,
-      prompt_text: prefs.mode === "personalizado" ? prefs.promptText ?? null : null,
+      inmediato: rules.inmediato,
+      prompt_text: null,
       rules_json: rules,
       updated_at: new Date().toISOString(),
     },
