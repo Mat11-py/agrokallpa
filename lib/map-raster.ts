@@ -15,12 +15,29 @@ function sampleNearest(field: Float32Array, shape: number[], row: number, col: n
   return field[r * w + c];
 }
 
+const GFS_STEP = 0.25;
+
+/** Índice más cercano en un eje lat/lon (ordenado ascendente o descendente). */
+function nearestAxisIndex(axis: number[], value: number) {
+  if (!axis.length) return 0;
+  let best = 0;
+  let bestD = Math.abs(axis[0] - value);
+  for (let i = 1; i < axis.length; i += 1) {
+    const d = Math.abs(axis[i] - value);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
 /** Genera PNG data-URL de la grilla (no se recalcula al mover el mapa). */
 export function renderGridRaster(
   grid: DecodedGrid,
   variable: MapVariable,
   hourF: number,
-  options?: { compareSplit?: number; useRefLeft?: boolean; nearest?: boolean },
+  options?: { compareSplit?: number; useRefLeft?: boolean; nearest?: boolean; gfsBlocks?: boolean },
 ): string {
   const canvas = document.createElement("canvas");
   canvas.width = OUT_W;
@@ -39,14 +56,28 @@ export function renderGridRaster(
   const img = ctx.createImageData(OUT_W, OUT_H);
   const splitX = options?.useRefLeft ? OUT_W * (options.compareSplit ?? 0.5) : -1;
   const nearest = Boolean(options?.nearest);
+  const gfsBlocks = Boolean(options?.gfsBlocks);
+  const lats = grid.meta.wrf_lats;
+  const lons = grid.meta.wrf_lons;
+  const b = grid.meta.bounds;
 
   for (let y = 0; y < OUT_H; y++) {
     // Image source: y=0 is north (top). Grid row0 is south → invert.
+    const lat = b.lat_max - (y / (OUT_H - 1)) * (b.lat_max - b.lat_min);
     const row = ((OUT_H - 1 - y) / (OUT_H - 1)) * (rows - 1);
     for (let x = 0; x < OUT_W; x++) {
+      const lon = b.lon_min + (x / (OUT_W - 1)) * (b.lon_max - b.lon_min);
       const col = (x / (OUT_W - 1)) * (cols - 1);
       let value: number;
-      if (options?.useRefLeft && x < splitX && variable === "t_c" && ref && refSpec) {
+      const useRef = Boolean(options?.useRefLeft && x < splitX && variable === "t_c" && ref && refSpec);
+      if (gfsBlocks && useRef && ref && refSpec) {
+        // Cuadros nativos ~0,25°: bloque GFS sobre t_ref27 remuestreado a WRF.
+        const snapLat = Math.round(lat / GFS_STEP) * GFS_STEP;
+        const snapLon = Math.round(lon / GFS_STEP) * GFS_STEP;
+        const rr = nearestAxisIndex(lats, snapLat);
+        const cc = nearestAxisIndex(lons, snapLon);
+        value = sampleNearest(ref, refSpec.shape, rr, cc, Math.floor(hourNow));
+      } else if (useRef && ref && refSpec) {
         value = nearest
           ? sampleNearest(ref, refSpec.shape, row, col, Math.floor(hourNow))
           : sampleHourBlend(ref, refSpec.shape, row, col, hourNow);
@@ -55,11 +86,11 @@ export function renderGridRaster(
       } else {
         value = sampleHourBlend(field, spec.shape, row, col, hourNow);
       }
-      const [r, g, b] = colorFor(variable, value, min, max);
+      const [cr, cg, cb] = colorFor(variable, value, min, max);
       const o = (y * OUT_W + x) * 4;
-      img.data[o] = r;
-      img.data[o + 1] = g;
-      img.data[o + 2] = b;
+      img.data[o] = cr;
+      img.data[o + 1] = cg;
+      img.data[o + 2] = cb;
       img.data[o + 3] = 255;
     }
   }

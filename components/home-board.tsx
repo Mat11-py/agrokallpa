@@ -7,7 +7,8 @@ import { HelpTip } from "@/components/help-tip";
 import { IconFrost, IconLeaf, LevelIcon } from "@/components/icons";
 import { FrostThermometer, FungusBar } from "@/components/risk-gauges";
 import { frostAdvice, heroPhrase, pathogenAdvice, topLevel } from "@/lib/farm-copy";
-import { dayKeyPe, dayLabelPe, formatHourAmPm, formatTempC } from "@/lib/format";
+import { buildDayWindows, pickNowMs } from "@/lib/forecast-day";
+import { formatHourAmPm, formatTempC } from "@/lib/format";
 import { GLOSSARY, SEMAFORO_LABEL, pathogenTerm } from "@/lib/glossary";
 import { getCrop } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
@@ -19,18 +20,16 @@ export function HomeBoard() {
   const semaforo = bundle.semaforos.find((row) => row.district_id === district.id && row.crop_id === crop.id);
   const hours = bundle.forecasts.filter((row) => row.district_id === district.id);
   const start = bundle.run.created_at;
-
-  const byDay = new Map<string, { tMin: number; tMax: number; stamp: string }>();
-  for (const hour of hours) {
-    const key = dayKeyPe(hour.valid_utc);
-    const prev = byDay.get(key);
-    if (!prev) byDay.set(key, { tMin: hour.t_c, tMax: hour.t_c, stamp: hour.valid_utc });
-    else {
-      prev.tMin = Math.min(prev.tMin, hour.t_c);
-      prev.tMax = Math.max(prev.tMax, hour.t_c);
+  const nowMs = pickNowMs(hours, start, Date.now());
+  const days = buildDayWindows(hours, nowMs).map((w) => {
+    let tMin = w.hours[0]?.t_c ?? 0;
+    let tMax = tMin;
+    for (const hour of w.hours) {
+      tMin = Math.min(tMin, hour.t_c);
+      tMax = Math.max(tMax, hour.t_c);
     }
-  }
-  const days = [...byDay.values()].slice(0, 3);
+    return { name: w.name, stamp: w.hours[0]?.valid_utc ?? start, tMin, tMax };
+  });
 
   if (!semaforo) {
     return (
@@ -159,8 +158,8 @@ export function HomeBoard() {
         </div>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           {days.map((day) => (
-            <Link key={day.stamp} href={`/pronostico?d=${districtId}&c=${cropId}`} className="card block p-4 transition-colors duration-150 hover:bg-brand-lime-soft">
-              <p className="text-sm font-extrabold">{dayLabelPe(day.stamp, start)}</p>
+            <Link key={`${day.name}-${day.stamp}`} href={`/pronostico?d=${districtId}&c=${cropId}`} className="card block p-4 transition-colors duration-150 hover:bg-brand-lime-soft">
+              <p className="text-sm font-extrabold">{day.name}</p>
               <p className="mt-2 text-xl font-extrabold">
                 {formatTempC(day.tMin)} <span className="text-ink-soft">/</span> {formatTempC(day.tMax)}
               </p>

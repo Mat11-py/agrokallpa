@@ -434,7 +434,7 @@ function WhatWillHappen({
         <li>
           <PhraseButton icon={<IconCold className="h-5 w-5" />} onClick={() => onJump(summary.dawnIdx)}>
             {summary.dawnIsNight ? "La madrugada más fría será" : "Lo más frío será"} a las <b>{formatHourAmPm(dawn.valid_utc)}</b>: <b>{formatTempC(dawn.t_c)}</b>
-            {usesCanopy ? <> ({formatTempC(dawnRisk.leafC)} en las hojas)</> : null}. Helada para tus {cropShort}:{" "}
+            {usesCanopy && dawnRisk.canopyC != null ? <> ({formatTempC(dawnRisk.canopyC)} en las hojas)</> : null}. Helada para tus {cropShort}:{" "}
             <span className={`level-chip level-${dawnRisk.frost}`} style={{ paddingBlock: "0.1rem", fontSize: "0.8rem" }}>
               {SEMAFORO_LABEL[dawnRisk.frost]}
             </span>
@@ -586,7 +586,7 @@ export function ForecastBoard() {
 
   const frostLevel = hours.reduce<Level>((lv, h) => maxLevel(lv, riskOf(risks, h).frost), "verde");
   const fungusLevel = hours.reduce<Level>((lv, h) => maxLevel(lv, riskOf(risks, h).fungus), "verde");
-  const coldestLeaf = Math.min(...hours.map((h) => riskOf(risks, h).leafC));
+  const coldestAir = Math.min(...hours.map((h) => riskOf(risks, h).frostCompareC));
 
   return (
     <main id="contenido" className="mx-auto w-full max-w-none px-4 py-5 sm:px-6 sm:py-8">
@@ -647,7 +647,7 @@ export function ForecastBoard() {
 
           <section className="card order-4 min-w-0 space-y-5 p-4" aria-label="Riesgo para tu cultivo">
             <h2 className="text-base font-extrabold">Riesgo para tu {th.shortName}</h2>
-            <FrostThermometer leafTempC={coldestLeaf} cropId={crop.id} level={frostLevel} />
+            <FrostThermometer leafTempC={coldestAir} cropId={crop.id} level={frostLevel} />
             <FungusBar streakHours={win.hours.length ? summary.streakHours : 0} cropId={crop.id} level={fungusLevel} pathogen={crop.pathogen} />
           </section>
         </div>

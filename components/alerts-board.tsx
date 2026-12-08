@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import QRCode from "qrcode";
 import { useFarm } from "@/components/farm-provider";
 import { getCrop } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
@@ -12,8 +13,22 @@ export function AlertsBoard() {
   const crop = getCrop(cropId);
   const semaforo = bundle.semaforos.find((row) => row.district_id === district.id && row.crop_id === crop.id);
   const [preview, setPreview] = useState("");
+  const [qr, setQr] = useState<string | null>(null);
   const deepLink = `https://t.me/AgroKallpaBot?start=${district.id}_${crop.id}`;
-  const qr = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(deepLink)}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    QRCode.toDataURL(deepLink, { width: 180, margin: 1 })
+      .then((url) => {
+        if (!cancelled) setQr(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQr(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [deepLink]);
 
   useEffect(() => {
     if (!semaforo) return;
@@ -60,8 +75,12 @@ export function AlertsBoard() {
         <div className="card flex flex-col items-center justify-center p-4 text-center">
           <p className="text-sm font-extrabold">Desde la computadora</p>
           <p className="mt-1 text-xs text-ink-soft">Escanea el código con el celular</p>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={qr} alt="Código QR para abrir AgroKallpaBot en Telegram" className="mt-3 h-40 w-40 rounded-xl border border-card-border bg-white p-2" />
+          {qr ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={qr} alt="Código QR para abrir AgroKallpaBot en Telegram" className="mt-3 h-40 w-40 rounded-xl border border-card-border bg-white p-2" />
+          ) : (
+            <div className="skeleton mt-3 h-40 w-40 rounded-xl" aria-label="Generando QR" />
+          )}
         </div>
       </div>
 

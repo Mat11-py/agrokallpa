@@ -43,12 +43,19 @@ const STEPS = [
 ] as const;
 
 /** Ilustración: valle + ladera + nevado caen en un solo cuadro de ~27 km. */
-function GlobalCellAnim() {
+function GlobalCellAnim({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="how-gfs mt-5 flex min-h-0 w-full flex-1 flex-col" aria-hidden="true">
+    <div
+      className={
+        compact
+          ? "how-gfs flex h-full min-h-0 w-full flex-col"
+          : "how-gfs mt-5 flex min-h-0 w-full flex-1 flex-col"
+      }
+      aria-hidden="true"
+    >
       <svg
         viewBox="0 0 420 320"
-        className="h-full min-h-[280px] w-full flex-1"
+        className={compact ? "h-full w-full" : "h-full min-h-[280px] w-full flex-1"}
         preserveAspectRatio="xMidYMid meet"
         role="presentation"
       >
@@ -128,15 +135,17 @@ function GlobalCellAnim() {
           </text>
         </g>
       </svg>
-      <p className="mt-2 shrink-0 text-sm font-semibold text-ink-soft sm:text-base">
-        Valle, ladera y nevado quedan en el mismo cuadro: el promedio sale más frío que el fondo del valle.
-      </p>
+      {compact ? null : (
+        <p className="mt-2 shrink-0 text-sm font-semibold text-ink-soft sm:text-base">
+          Valle, ladera y nevado quedan en el mismo cuadro: el promedio sale más frío que el fondo del valle.
+        </p>
+      )}
     </div>
   );
 }
 
 /** Ilustración: un cuadro ~27 km se parte en celdas ~3 km con el relieve. */
-function LocalRefineAnim() {
+function LocalRefineAnim({ compact = false }: { compact?: boolean }) {
   const cells = [
     { x: 48, y: 52, t: "−1 °C", fill: "#7AB8E8" },
     { x: 156, y: 52, t: "1 °C", fill: "#9EC9F0" },
@@ -150,10 +159,17 @@ function LocalRefineAnim() {
   ] as const;
 
   return (
-    <div className="how-refine mt-5 flex min-h-0 w-full flex-1 flex-col" aria-hidden="true">
+    <div
+      className={
+        compact
+          ? "how-refine flex h-full min-h-0 w-full flex-col"
+          : "how-refine mt-5 flex min-h-0 w-full flex-1 flex-col"
+      }
+      aria-hidden="true"
+    >
       <svg
         viewBox="0 0 420 320"
-        className="h-full min-h-[280px] w-full flex-1"
+        className={compact ? "h-full w-full" : "h-full min-h-[280px] w-full flex-1"}
         preserveAspectRatio="xMidYMid meet"
         role="presentation"
       >
@@ -215,9 +231,11 @@ function LocalRefineAnim() {
           </text>
         </g>
       </svg>
-      <p className="mt-2 shrink-0 text-sm font-semibold text-ink-soft sm:text-base">
-        El modelo local parte el cuadro grande y asigna una temperatura distinta a valle, ladera y nevado.
-      </p>
+      {compact ? null : (
+        <p className="mt-2 shrink-0 text-sm font-semibold text-ink-soft sm:text-base">
+          El modelo local parte el cuadro grande y asigna una temperatura distinta a valle, ladera y nevado.
+        </p>
+      )}
     </div>
   );
 }
@@ -346,12 +364,14 @@ function DomainMap({
   split,
   onSplit,
   district,
+  compact = false,
 }: {
   rasters: Rasters | null;
   mode: "global" | "compare";
   split: number;
   onSplit?: (v: number) => void;
   district: { name: string; lat: number; lon: number };
+  compact?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
@@ -366,7 +386,9 @@ function DomainMap({
   if (!rasters) {
     return (
       <div
-        className="mx-auto flex min-h-[320px] w-full min-w-[320px] max-w-md items-center justify-center rounded-xl border border-card-border bg-cream p-4 text-center text-base font-semibold text-ink-soft"
+        className={`mx-auto flex w-full items-center justify-center rounded-xl border border-card-border bg-cream p-4 text-center text-base font-semibold text-ink-soft ${
+          compact ? "h-full min-h-0" : "min-h-[320px] min-w-[320px] max-w-md"
+        }`}
         role="status"
       >
         Cargando el mapa del pronóstico…
@@ -380,12 +402,12 @@ function DomainMap({
   const splitPct = Math.round(split * 100);
 
   return (
-    <div className="mx-auto w-full min-w-[320px] max-w-md">
+    <div className={compact ? "mx-auto flex h-full w-auto max-h-full flex-col" : "mx-auto w-full min-w-[320px] max-w-md"}>
       <div
         ref={hostRef}
-        className={`relative aspect-[1/2] w-full overflow-hidden rounded-xl border border-card-border bg-[#d8d8d8] ${
-          mode === "compare" ? "cursor-col-resize touch-none" : ""
-        }`}
+        className={`relative select-none overflow-hidden rounded-xl border border-card-border bg-[#d8d8d8] ${
+          compact ? "mx-auto aspect-[1/2] h-full max-h-full w-auto" : "aspect-[1/2] w-full"
+        } ${mode === "compare" ? "cursor-col-resize touch-none" : ""}`}
         role="img"
         aria-label={
           mode === "global"
@@ -395,6 +417,7 @@ function DomainMap({
         onPointerDown={
           mode === "compare"
             ? (e) => {
+                e.preventDefault();
                 dragging.current = true;
                 e.currentTarget.setPointerCapture?.(e.pointerId);
                 setFromClientX(e.clientX);
@@ -419,10 +442,11 @@ function DomainMap({
         <img
           src={mode === "global" ? rasters.global : rasters.local}
           alt=""
-          className={`absolute inset-0 h-full w-full object-fill ${
+          className={`pointer-events-none absolute inset-0 h-full w-full object-fill select-none [-webkit-user-drag:none] ${
             mode === "global" ? "[image-rendering:pixelated]" : "[image-rendering:auto]"
           }`}
           draggable={false}
+          onDragStart={(e) => e.preventDefault()}
         />
         {mode === "compare" ? (
           <>
@@ -430,12 +454,13 @@ function DomainMap({
             <img
               src={rasters.global}
               alt=""
-              className="absolute inset-0 h-full w-full object-fill [image-rendering:pixelated]"
+              className="pointer-events-none absolute inset-0 h-full w-full object-fill select-none [image-rendering:pixelated] [-webkit-user-drag:none]"
               style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
               draggable={false}
+              onDragStart={(e) => e.preventDefault()}
             />
             <span
-              className="absolute inset-y-0 z-10 w-1 -translate-x-1/2 bg-brand-green-900"
+              className="pointer-events-none absolute inset-y-0 z-10 w-1 -translate-x-1/2 bg-brand-green-900"
               style={{ left: `${splitPct}%` }}
               aria-hidden
             >
@@ -449,11 +474,15 @@ function DomainMap({
           aria-hidden
         />
       </div>
-      <p className="mt-1 text-sm font-semibold text-ink-soft">
-        <span aria-hidden>● </span>
-        {district.name}
-      </p>
-      <ColorLegend />
+      {compact ? null : (
+        <>
+          <p className="mt-1 text-sm font-semibold text-ink-soft">
+            <span aria-hidden>● </span>
+            {district.name}
+          </p>
+          <ColorLegend />
+        </>
+      )}
     </div>
   );
 }
@@ -484,6 +513,9 @@ export function HowBoard() {
   const [split, setSplit] = useState(0.5);
   const [demoCropId, setDemoCropId] = useState<CropId>(crop.id);
   const [rasters, setRasters] = useState<Rasters | null>(null);
+  const [mobilePane, setMobilePane] = useState<"ejemplo" | "mapa">("ejemplo");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const touchStartX = useRef<number | null>(null);
 
   const demoCrop = getCrop(demoCropId);
   const forecasts = bundle.forecasts;
@@ -503,6 +535,7 @@ export function HowBoard() {
           useRefLeft: true,
           compareSplit: 1,
           nearest: true,
+          gfsBlocks: true,
         });
         // AgroKallpa: todo el dominio con el modelo (~3 km).
         const local = renderGridRaster(grid, "t_c", hour, { useRefLeft: false });
@@ -552,15 +585,47 @@ export function HowBoard() {
   const phrase = "mt-3 max-w-[60ch] text-xl font-semibold leading-snug text-ink";
   const detail = "mt-3 max-w-[60ch] text-base leading-relaxed text-ink-soft";
 
+  const stepPhrases = [
+    "Los pronósticos mundiales ven el Callejón de Huaylas como pocos cuadros grandes: mezclan el valle, la ladera y el nevado.",
+    "AgroKallpa baja esa información a celdas de 3 km y las ajusta con el relieve real.",
+    "Cada cultivo aguanta distinto el frío y la humedad, así que la misma noche da un semáforo diferente.",
+    "Cuando el semáforo cambia para tu distrito y tu cultivo, te escribimos por Telegram.",
+  ];
+  const stepDetails = [
+    `El modelo global (GFS) mira el clima en celdas de unos 27 km. En el mapa, cada cuadro grande tiene una sola temperatura, aunque dentro haya fondo de valle, chacras en ladera y hielo del nevado.${
+      rasters?.source === "distritos" ? " Esta vista es aproximada: la armamos con las mínimas de cada distrito." : ""
+    } El pronóstico mundial promedia en cada cuadro alturas mucho mayores que el fondo del valle; por eso marca más frío.`,
+    `Con celdas nueve veces más finas por lado, el modelo separa el fondo frío del valle de las laderas más templadas. Arrastra la línea sobre el mapa: a la izquierda ves el pronóstico mundial y a la derecha AgroKallpa, con la misma escala de color.${
+      details
+        ? ` En ${district.name}, la mínima local es ${formatTempC(details.s1.t_min_2m)}${
+            details.s1.t_ref27_c == null ? "." : ` frente a ${formatTempC(details.s1.t_ref27_c)} del pronóstico mundial.`
+          }`
+        : ""
+    }`,
+    `Tres niveles, siempre los mismos: ${SEMAFORO_LABEL.verde} (puedes estar tranquilo), ${SEMAFORO_LABEL.amarillo} (revisa esta noche) y ${SEMAFORO_LABEL.rojo} (protege tu cultivo). Elige un cultivo y mira cómo cambian los umbrales y el hongo vigilado.`,
+    `Actualizamos el pronóstico cada 6 horas. El mensaje es corto y en lenguaje de chacra: qué riesgo hay, a qué hora, y un enlace al detalle. Así se vería hoy para ${district.name} · ${crop.name}.`,
+  ];
+
+  function goStep(next: number) {
+    setStep(Math.min(last, Math.max(0, next)));
+    setMoreOpen(false);
+    setMobilePane("ejemplo");
+  }
+
+  const hasMapToggle = step === 0 || step === 1;
+
   return (
-    <main id="contenido" className="mx-auto w-full max-w-5xl px-4 py-5 sm:py-8">
+    <main id="contenido" className="mx-auto w-full max-w-5xl px-4 py-5 pb-28 sm:py-8 md:pb-8">
       <h1 className="text-3xl font-extrabold tracking-tight">Cómo funciona</h1>
       <p className="mt-1 max-w-[65ch] text-base text-ink-soft">
         En cuatro pasos: de un pronóstico mundial a un aviso en tu celular.
       </p>
 
       <section className="card mt-6 p-4 sm:p-6" aria-label="Cómo funciona, paso a paso">
-        <nav aria-label="Pasos">
+        <nav
+          aria-label="Pasos"
+          className="sticky top-0 z-20 -mx-4 border-b border-card-border bg-card/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none"
+        >
           <ol className="flex items-start justify-between gap-2">
             {STEPS.map((s, i) => {
               const active = i === step;
@@ -569,7 +634,7 @@ export function HowBoard() {
                 <li key={s.title} className="flex flex-1 flex-col items-center text-center">
                   <button
                     type="button"
-                    onClick={() => setStep(i)}
+                    onClick={() => goStep(i)}
                     aria-current={active ? "step" : undefined}
                     aria-label={`Paso ${i + 1}: ${s.title}`}
                     className={`flex h-11 w-11 items-center justify-center rounded-full border-2 text-base font-extrabold transition-colors ${
@@ -583,7 +648,7 @@ export function HowBoard() {
                     {i + 1}
                   </button>
                   <span
-                    className={`mt-1 text-sm font-bold leading-tight ${active ? "text-ink" : "text-ink-soft"}`}
+                    className={`mt-1 hidden text-sm font-bold leading-tight sm:block ${active ? "text-ink" : "text-ink-soft"}`}
                   >
                     {s.short}
                   </span>
@@ -593,7 +658,110 @@ export function HowBoard() {
           </ol>
         </nav>
 
-        <div className="mt-6 grid gap-6 md:grid-cols-[1fr_auto] md:items-stretch" aria-live="polite">
+        {/* Móvil: caja 300px + frase + Ver más */}
+        <div
+          className="mt-4 md:hidden"
+          onTouchStart={(e) => {
+            touchStartX.current = e.changedTouches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            const start = touchStartX.current;
+            touchStartX.current = null;
+            if (start == null) return;
+            const dx = (e.changedTouches[0]?.clientX ?? start) - start;
+            if (Math.abs(dx) < 56) return;
+            if (dx < 0) goStep(step + 1);
+            else goStep(step - 1);
+          }}
+        >
+          <h2 className="text-xl font-extrabold tracking-tight">
+            {step + 1} · {STEPS[step].title}
+          </h2>
+          <div className="mt-3 flex h-[300px] flex-col overflow-hidden rounded-2xl border border-card-border bg-cream">
+            {hasMapToggle ? (
+              <div className="flex shrink-0 gap-1 border-b border-card-border p-1" role="tablist" aria-label="Vista">
+                {(
+                  [
+                    ["ejemplo", "Ejemplo"],
+                    ["mapa", "Mapa real"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={mobilePane === id}
+                    className={`min-h-10 flex-1 rounded-xl text-sm font-extrabold ${
+                      mobilePane === id ? "bg-brand-green-900 text-white" : "text-ink-soft"
+                    }`}
+                    onClick={() => setMobilePane(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <div className="min-h-0 flex-1 p-2">
+              {step === 0 && mobilePane === "ejemplo" ? <GlobalCellAnim compact /> : null}
+              {step === 0 && mobilePane === "mapa" ? (
+                <DomainMap rasters={rasters} mode="global" split={1} district={district} compact />
+              ) : null}
+              {step === 1 && mobilePane === "ejemplo" ? <LocalRefineAnim compact /> : null}
+              {step === 1 && mobilePane === "mapa" ? (
+                <DomainMap rasters={rasters} mode="compare" split={split} onSplit={setSplit} district={district} compact />
+              ) : null}
+              {step === 2 ? (
+                <div className="flex h-full flex-col gap-2 overflow-auto">
+                  <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Cultivo">
+                    {CROPS.map((c) => {
+                      const on = c.id === demoCrop.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          onClick={() => setDemoCropId(c.id)}
+                          className={`rounded-full border px-2.5 py-1 text-xs font-bold ${
+                            on ? "border-brand-green-900 bg-brand-green-900 text-white" : "border-card-border bg-card"
+                          }`}
+                        >
+                          {c.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {demoSemaforo ? (
+                    <div className="min-h-0 flex-1 overflow-auto rounded-xl bg-card p-2 text-sm">
+                      <FrostThermometer leafTempC={demoSemaforo.details.s1.t_min_2m} cropId={demoCrop.id} level={demoSemaforo.s1_level} />
+                    </div>
+                  ) : (
+                    <p className="text-sm text-ink-soft">Sin semáforo para este cultivo.</p>
+                  )}
+                </div>
+              ) : null}
+              {step === 3 ? (
+                <div className="h-full overflow-auto rounded-xl bg-brand-lime-soft/60 p-2">
+                  <div className="rounded-2xl border border-card-border bg-card p-3 text-sm leading-relaxed shadow-sm">
+                    <p className="whitespace-pre-line break-words">{telegramText}</p>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+          <p className="mt-3 text-lg font-semibold leading-snug text-ink">{stepPhrases[step]}</p>
+          <button
+            type="button"
+            className="mt-2 text-sm font-extrabold text-brand-green-900 underline"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((v) => !v)}
+          >
+            {moreOpen ? "Ver menos" : "Ver más"}
+          </button>
+          {moreOpen ? <p className="mt-2 text-base leading-relaxed text-ink-soft">{stepDetails[step]}</p> : null}
+        </div>
+
+        <div className="mt-6 hidden gap-6 md:grid md:grid-cols-[1fr_auto] md:items-stretch" aria-live="polite">
           {step === 0 ? (
             <>
               <div className="flex min-h-0 flex-col">
@@ -691,11 +859,7 @@ export function HowBoard() {
                   <>
                     <div className="rounded-xl border border-card-border bg-cream/70 p-4">
                       <FrostThermometer
-                        leafTempC={
-                          demoCrop.usesCanopy
-                            ? (demoSemaforo.details.s1.t_canopy ?? demoSemaforo.details.s1.t_min_2m)
-                            : demoSemaforo.details.s1.t_min_2m
-                        }
+                        leafTempC={demoSemaforo.details.s1.t_min_2m}
                         cropId={demoCrop.id}
                         level={demoSemaforo.s1_level}
                       />
@@ -765,10 +929,10 @@ export function HowBoard() {
           ) : null}
         </div>
 
-        <div className="mt-6 flex items-center justify-between gap-3 border-t border-card-border pt-4">
+        <div className="mt-6 hidden items-center justify-between gap-3 border-t border-card-border pt-4 md:flex">
           <button
             type="button"
-            onClick={() => setStep((s) => Math.max(0, s - 1))}
+            onClick={() => goStep(step - 1)}
             disabled={step === 0}
             className="min-h-11 rounded-full border-2 border-card-border bg-card px-5 text-base font-bold text-ink transition-colors hover:border-brand-green-900 disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -779,7 +943,7 @@ export function HowBoard() {
           </span>
           <button
             type="button"
-            onClick={() => setStep((s) => Math.min(last, s + 1))}
+            onClick={() => goStep(step + 1)}
             disabled={step === last}
             className="min-h-11 rounded-full bg-brand-green-900 px-5 text-base font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -787,6 +951,30 @@ export function HowBoard() {
           </button>
         </div>
       </section>
+
+      <div className="fixed inset-x-0 bottom-[calc(var(--bottom-nav)+env(safe-area-inset-bottom))] z-30 border-t border-card-border bg-card/95 px-4 py-2 backdrop-blur md:hidden">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => goStep(step - 1)}
+            disabled={step === 0}
+            className="min-h-11 rounded-full border-2 border-card-border bg-card px-4 text-sm font-bold disabled:opacity-40"
+          >
+            Anterior
+          </button>
+          <span className="text-xs font-semibold text-ink-soft">
+            {step + 1}/{STEPS.length}
+          </span>
+          <button
+            type="button"
+            onClick={() => goStep(step + 1)}
+            disabled={step === last}
+            className="min-h-11 rounded-full bg-brand-green-900 px-4 text-sm font-bold text-white disabled:opacity-40"
+          >
+            Siguiente
+          </button>
+        </div>
+      </div>
 
       <section className="card mt-6 p-4 sm:p-6">
         <h2 className={heading}>¿Qué tan confiable es?</h2>

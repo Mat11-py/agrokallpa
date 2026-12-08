@@ -1,20 +1,24 @@
-import { clampAlertRules, AlertRulesTemplateSchema } from "@/lib/alert-rules";
+import { clampAlertRules, AlertRulesTemplateSchema, RESUMEN_HORAS } from "@/lib/alert-rules";
 import { readSession } from "@/lib/account-session";
 import { clientIp, rateLimit } from "@/lib/ip-rate-limit";
 
 export const maxDuration = 15;
 
+const HORAS_LIST = RESUMEN_HORAS.join("|");
+
 const SYSTEM = `Eres el intérprete de alertas de AgroKallpa (Áncash, Perú).
 Devuelve SOLO JSON válido según esta plantilla:
 {
   "rules": [{"tipo":"helada"|"hongo"|"lluvia"|"viento","avisar_desde":"atento"|"peligro","umbral"?:number}],
-  "resumen": {"hora":"05"|"06"|"17"|"18"|"19"|"20","activo":boolean},
+  "resumen": {"hora":"HH:MM","activo":boolean},
   "inmediato": boolean,
   "no_atendido": string[]
 }
 Reglas:
 - Solo esos tipos. Nada de productos, dosis ni fumigación.
 - Umbrales: helada -3..5 °C hojas; hongo 4..12 h; lluvia 40..90 %; viento 4..12 m/s.
+- "resumen.hora" debe ser HH:MM entre 05:00 y 21:00 en pasos de 30 minutos (ej. "07:30", "18:00"). Valores permitidos: ${HORAS_LIST}.
+- Respeta la hora que pide el productor. Si pide una hora que no es múltiplo de 30 min, elige la más cercana y añade en no_atendido: "Pediste X; lo más cercano es Y." Nunca cambies la hora en silencio.
 - Lo que no encaje va a no_atendido en texto corto.
 - No inventes campos. Español llano.`;
 

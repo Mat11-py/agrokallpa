@@ -274,6 +274,21 @@ def _pref_inmediato(pref: dict[str, Any]) -> bool:
     return bool(pref.get("inmediato", True))
 
 
+def _normalize_hora_slot(raw: str) -> str:
+    """Acepta '18', '18:00', '18:30' y redondea a :00/:30 entre 05:00 y 21:00."""
+    text = (raw or "").strip()
+    if re.fullmatch(r"\d{2}", text):
+        text = f"{text}:00"
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", text)
+    if not m:
+        return "18:00"
+    minutes = int(m.group(1)) * 60 + int(m.group(2))
+    minutes = max(5 * 60, min(21 * 60, minutes))
+    slot = int(round(minutes / 30) * 30)
+    slot = max(5 * 60, min(21 * 60, slot))
+    return f"{slot // 60:02d}:{'00' if slot % 60 == 0 else '30'}"
+
+
 def _pref_hora_resumen(pref: dict[str, Any]) -> str | None:
     """None = no enviar resumen (resumen.activo false)."""
     rules = _rules_obj(pref)
@@ -281,10 +296,8 @@ def _pref_hora_resumen(pref: dict[str, Any]) -> str | None:
     if resumen is not None:
         if not resumen.get("activo", True):
             return None
-        hora = str(resumen.get("hora") or "").zfill(2)
-        if hora in {"05", "06", "17", "18", "19", "20"}:
-            return f"{hora}:00"
-    return str(pref.get("hora_resumen") or "18:00")
+        return _normalize_hora_slot(str(resumen.get("hora") or "18:00"))
+    return _normalize_hora_slot(str(pref.get("hora_resumen") or "18:00"))
 
 
 def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
@@ -364,7 +377,9 @@ def notify_hourly(now_utc: datetime | None = None) -> None:
 
     now = now_utc or datetime.now(timezone.utc)
     peru = now.astimezone(PERU)
-    hour_label = f"{peru.hour:02d}:00"
+    # Redondea a :00 o :30 (cron corre a :05 y :35).
+    slot_min = 0 if peru.minute < 15 else 30 if peru.minute < 45 else 0
+    hour_label = f"{peru.hour:02d}:{slot_min:02d}"
     today = peru.date().isoformat()
 
     sb = _client()

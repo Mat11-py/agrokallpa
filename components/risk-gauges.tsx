@@ -102,10 +102,13 @@ export function FrostThermometer({
   leafTempC,
   cropId,
   level,
+  valueLabel = "Temperatura del aire esta noche",
 }: {
   leafTempC: number;
   cropId: CropId;
   level: Level;
+  /** Rótulo del valor marcado (aire a 2 m, no hojas). */
+  valueLabel?: string;
 }) {
   const th = CROP_THRESHOLDS[cropId];
   const damage = th.frostDamageC;
@@ -164,12 +167,15 @@ export function FrostThermometer({
       <GaugeZones
         zones={zones}
         markerPct={pos}
-        markerLabel={`Temperatura: ${formatTempC(leafTempC)}`}
-        ariaLabel={`Termómetro de helada: ${formatTempC(leafTempC)}`}
+        markerLabel={`${valueLabel}: ${formatTempC(leafTempC)}`}
+        ariaLabel={`Termómetro de helada. ${valueLabel}: ${formatTempC(leafTempC)}`}
       />
-      <div className="mt-1 flex justify-between text-xs font-semibold text-ink-soft">
+      <div className="mt-1 flex justify-between gap-2 text-xs font-semibold text-ink-soft">
         <span>−5 °C</span>
-        <span className="font-extrabold text-ink">{formatTempC(leafTempC)}</span>
+        <span className="text-center font-extrabold text-ink">
+          <span className="block text-[0.65rem] font-bold uppercase tracking-wide text-ink-soft">{valueLabel}</span>
+          {formatTempC(leafTempC)}
+        </span>
         <span>20 °C</span>
       </div>
       <p className="mt-2 text-sm font-semibold leading-snug text-ink">{phrase}</p>

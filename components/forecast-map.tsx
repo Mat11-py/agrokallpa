@@ -1,11 +1,39 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { GeoJSONSource, Map, MapMouseEvent, NavigationControl, setWorkerUrl, type ImageSource } from "maplibre-gl";
+import {
+  GeoJSONSource,
+  Map,
+  MapMouseEvent,
+  NavigationControl,
+  setWorkerUrl,
+  type FilterSpecification,
+  type ImageSource,
+} from "maplibre-gl";
 
 setWorkerUrl("/maplibre-gl-worker.mjs");
 import "maplibre-gl/dist/maplibre-gl.css";
 import { DISTRICTS } from "@/lib/districts";
+
+/** Nombres de nuestros 8 distritos (con y sin tilde) para ocultarlos en el mapa base. */
+const DISTRICT_PLACE_NAMES = Array.from(
+  new Set(
+    DISTRICTS.flatMap((d) => {
+      const bare = d.name.normalize("NFD").replace(/\p{M}/gu, "");
+      return bare === d.name ? [d.name] : [d.name, bare];
+    }),
+  ),
+);
+
+function hideDistrictBaseLabels(map: Map, layerId: string) {
+  try {
+    const prev = map.getFilter(layerId);
+    const exclude: FilterSpecification = ["!", ["in", ["get", "name"], ["literal", DISTRICT_PLACE_NAMES]]];
+    map.setFilter(layerId, prev ? (["all", prev, exclude] as FilterSpecification) : exclude);
+  } catch {
+    /* ignore */
+  }
+}
 import { decodeGrid, gridIndex, sampleHourBlend, type DecodedGrid } from "@/lib/grid";
 import {
   colorFor,
@@ -304,6 +332,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
               map.setPaintProperty(layer.id, "text-color", "#1B1B1B");
               map.setPaintProperty(layer.id, "text-halo-color", "#FFFFFF");
               map.setPaintProperty(layer.id, "text-halo-width", 1.5);
+              hideDistrictBaseLabels(map, layer.id);
             } else {
               map.setLayoutProperty(layer.id, "visibility", "none");
             }

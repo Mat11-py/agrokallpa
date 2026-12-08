@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import QRCode from "qrcode";
 import { useFarm } from "@/components/farm-provider";
 import type { AlertRulesTemplate } from "@/lib/alert-rules";
-import { recommendedRules } from "@/lib/alert-rules";
+import { clampAlertRules, recommendedRules, resumenHoraOptions } from "@/lib/alert-rules";
 import { recommendedUmbral } from "@/lib/crop-thresholds";
 import { getCrop, type CropId } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
 import { writeFarmSelection } from "@/lib/farm-storage";
+import { formatHourAmPm } from "@/lib/format";
 import { buildTelegramAlertMessage } from "@/lib/telegram-alert-message";
 
 const EXAMPLES = [
@@ -18,14 +20,7 @@ const EXAMPLES = [
   "También en la mañana",
 ];
 
-const HOUR_OPTS = [
-  { id: "05", label: "5 a. m." },
-  { id: "06", label: "6 a. m." },
-  { id: "17", label: "5 p. m." },
-  { id: "18", label: "6 p. m." },
-  { id: "19", label: "7 p. m." },
-  { id: "20", label: "8 p. m." },
-];
+const HOUR_OPTS = resumenHoraOptions();
 
 const UMBRAL_RANGE: Record<AlertRulesTemplate["rules"][number]["tipo"], { min: number; max: number; unit: string }> = {
   helada: { min: -3, max: 5, unit: "°C" },
@@ -35,6 +30,17 @@ const UMBRAL_RANGE: Record<AlertRulesTemplate["rules"][number]["tipo"], { min: n
 };
 
 const BOT = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "AgroKallpaBot";
+const DRAFT_KEY = "ak-alert-draft-v1";
+const LINK_MS = 10 * 60 * 1000;
+
+type AlertDraft = {
+  mode: "recomendado" | "personalizado";
+  rules: AlertRulesTemplate;
+  promptText: string;
+  nickname: string;
+  districtId: string;
+  cropId: string;
+};
 
 function TelegramIcon() {
   return (
@@ -42,6 +48,31 @@ function TelegramIcon() {
       <path d="M21.5 3.6 2.9 11.1c-1.3.5-1.3 1.2-.2 1.5l4.7 1.5 1.8 5.5c.2.7.4.9 1 .9.6 0 .8-.3 1.1-.6l2.7-2.6 5.6 4.1c1 .6 1.8.3 2-.9L22.9 5c.4-1.5-.5-2.2-1.4-1.4Z" />
     </svg>
   );
+}
+
+function readDraft(): AlertDraft | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as AlertDraft;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(draft: AlertDraft) {
+  localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+}
+
+function clearDraft() {
+  localStorage.removeItem(DRAFT_KEY);
+}
+
+function formatRemain(ms: number) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, "0")}`;
 }
 
 export function AccountBoard() {
@@ -62,9 +93,18 @@ export function AccountBoard() {
   const [linking, setLinking] = useState(false);
   const [linkUrl, setLinkUrl] = useState<string | null>(null);
   const [linkCode, setLinkCode] = useState<string | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [linkExpiresAt, setLinkExpiresAt] = useState<number | null>(null);
+  const [remainMs, setRemainMs] = useState(LINK_MS);
   const [desktop, setDesktop] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveOk, setSaveOk] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [toastError, setToastError] = useState(false);
   const hydrated = useRef(false);
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const saveOkTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const persistRef = useRef<(next: AlertDraft, opts?: { fromDraft?: boolean }) => Promise<void>>(async () => undefined);
 
   useEffect(() => {
     function sync() {
@@ -74,6 +114,40 @@ export function AccountBoard() {
     window.addEventListener("resize", sync);
     return () => window.removeEventListener("resize", sync);
   }, []);
+
+  useEffect(() => {
+    if (!linkUrl) return;
+    let cancelled = false;
+    QRCode.toDataURL(linkUrl, { width: 200, margin: 1, errorCorrectionLevel: "M" })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [linkUrl]);
+
+  useEffect(() => {
+    if (!linking || linkExpiresAt == null) return;
+    function tick() {
+      const left = linkExpiresAt! - Date.now();
+      setRemainMs(left);
+      if (left <= 0) {
+        stopPolling();
+        setLinking(false);
+        setLinkUrl(null);
+        setLinkCode(null);
+        setLinkExpiresAt(null);
+        setStatus("El enlace venció, genera otro");
+      }
+    }
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [linking, linkExpiresAt]);
 
   useEffect(() => {
     fetch("/api/account")
@@ -107,9 +181,23 @@ export function AccountBoard() {
             setMode(p.mode);
             setPromptText(p.promptText || "");
             if (p.rules) {
-              setRules(p.rules);
+              try {
+                setRules(clampAlertRules(p.rules));
+              } catch {
+                setRules(recommendedRules());
+              }
               setDraftStage("review");
             }
+          }
+          const draft = readDraft();
+          if (draft) {
+            setMode(draft.mode);
+            setRules(draft.rules);
+            setPromptText(draft.promptText);
+            if (draft.nickname) setNickname(draft.nickname);
+            queueMicrotask(() => {
+              void persistRef.current(draft, { fromDraft: true });
+            });
           }
         }
         hydrated.current = true;
@@ -120,7 +208,9 @@ export function AccountBoard() {
 
     return () => {
       if (pollTimer.current) clearInterval(pollTimer.current);
+      if (saveOkTimer.current) clearTimeout(saveOkTimer.current);
     };
+    // Hidratación única; setFarm viene del provider.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -137,30 +227,75 @@ export function AccountBoard() {
     });
   }, [semaforo, mode, rules, district, crop.id, hours]);
 
-  async function persist(next: {
-    mode: "recomendado" | "personalizado";
-    rules: AlertRulesTemplate;
-    promptText: string;
-  }) {
-    if (!linked) return;
-    const res = await fetch("/api/account", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+  function showToast(message: string, isError = false) {
+    setToast(message);
+    setToastError(isError);
+  }
+
+  async function persist(
+    next: {
+      mode: "recomendado" | "personalizado";
+      rules: AlertRulesTemplate;
+      promptText: string;
+    },
+    opts?: { fromDraft?: boolean },
+  ) {
+    if (!linked) {
+      const draft: AlertDraft = {
+        mode: next.mode,
+        rules: next.rules,
+        promptText: next.promptText,
         nickname,
         districtId: district.id,
         cropId: crop.id,
-        mode: next.mode,
-        helada: next.rules.rules.find((r) => r.tipo === "helada")?.umbral ?? null,
-        hora: `${next.rules.resumen.hora}:00`,
-        inmediato: next.rules.inmediato,
-        promptText: next.promptText,
-        rules: next.rules,
-      }),
-    });
-    const json = (await res.json()) as { error?: string };
-    setStatus(json.error || "Guardado.");
+      };
+      writeDraft(draft);
+      setStatus("Para recibir estos avisos, conecta tu Telegram");
+      showToast("Guardamos tu configuración. Conecta Telegram para activarla.", false);
+      return;
+    }
+
+    setSaving(true);
+    setSaveOk(false);
+    setStatus("");
+    try {
+      const res = await fetch("/api/account", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nickname,
+          districtId: district.id,
+          cropId: crop.id,
+          mode: next.mode,
+          helada: next.rules.rules.find((r) => r.tipo === "helada")?.umbral ?? null,
+          hora: next.rules.resumen.hora,
+          inmediato: next.rules.inmediato,
+          promptText: next.promptText,
+          rules: next.rules,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok || json.error) {
+        setStatus(json.error || "No se pudo guardar.");
+        showToast(json.error || "No se pudo guardar.", true);
+        return;
+      }
+      clearDraft();
+      setSaveOk(true);
+      if (saveOkTimer.current) clearTimeout(saveOkTimer.current);
+      saveOkTimer.current = setTimeout(() => setSaveOk(false), 3000);
+      const horaLabel = formatHourAmPm(next.rules.resumen.hora);
+      showToast(`Listo. Te escribiremos alrededor de las ${horaLabel}`, false);
+      if (opts?.fromDraft) setStatus("Configuración aplicada al conectar Telegram.");
+    } catch {
+      setStatus("No se pudo guardar.");
+      showToast("No se pudo guardar.", true);
+    } finally {
+      setSaving(false);
+    }
   }
+
+  persistRef.current = persist;
 
   function stopPolling() {
     if (pollTimer.current) {
@@ -169,28 +304,31 @@ export function AccountBoard() {
     }
   }
 
+  function cancelLink() {
+    stopPolling();
+    setLinking(false);
+    setLinkUrl(null);
+    setLinkCode(null);
+    setLinkExpiresAt(null);
+    setQrDataUrl(null);
+    setStatus("");
+  }
+
   function startPolling(code: string) {
     stopPolling();
     let tries = 0;
-    const maxTries = Math.floor((10 * 60) / 2); // 10 min cada 2 s
+    const maxTries = Math.floor(LINK_MS / 2000);
     pollTimer.current = setInterval(async () => {
       tries += 1;
       if (tries > maxTries) {
-        stopPolling();
-        setLinking(false);
-        setLinkUrl(null);
-        setLinkCode(null);
+        cancelLink();
         setStatus("El enlace venció, genera otro");
         return;
       }
       try {
-        // El GET del código escribe la sesión cuando el bot ya consumió el link.
         const poll = await fetch(`/api/account/link?code=${encodeURIComponent(code)}`);
         if (poll.status === 410) {
-          stopPolling();
-          setLinking(false);
-          setLinkUrl(null);
-          setLinkCode(null);
+          cancelLink();
           setStatus("El enlace venció, genera otro");
           return;
         }
@@ -205,7 +343,16 @@ export function AccountBoard() {
           setLinking(false);
           setLinkUrl(null);
           setLinkCode(null);
+          setLinkExpiresAt(null);
           setStatus("");
+          const draft = readDraft();
+          if (draft) {
+            setMode(draft.mode);
+            setRules(draft.rules);
+            setPromptText(draft.promptText);
+            if (draft.nickname) setNickname(draft.nickname);
+            void persistRef.current(draft, { fromDraft: true });
+          }
         }
       } catch {
         /* keep polling */
@@ -215,7 +362,7 @@ export function AccountBoard() {
 
   async function connectLink(openMobile: boolean) {
     setLinking(true);
-    setStatus(desktop ? "Escanéalo con tu celular" : "Abre Telegram y confirma…");
+    setStatus("");
     try {
       const res = await fetch("/api/account/link", {
         method: "POST",
@@ -225,7 +372,7 @@ export function AccountBoard() {
           districtId: district.id,
           cropId: crop.id,
           mode,
-          hora: `${rules.resumen.hora}:00`,
+          hora: rules.resumen.hora,
           inmediato: rules.inmediato,
         }),
       });
@@ -237,6 +384,8 @@ export function AccountBoard() {
       }
       setLinkUrl(json.url);
       setLinkCode(json.code);
+      setLinkExpiresAt(Date.now() + LINK_MS);
+      setRemainMs(LINK_MS);
       if (openMobile) {
         window.open(json.url, "_blank", "noopener,noreferrer");
       }
@@ -269,6 +418,8 @@ export function AccountBoard() {
       setInterpreting(false);
     }
   }
+
+  const acceptLabel = saving ? "Guardando…" : saveOk ? "✓ Guardado" : "Aceptar";
 
   return (
     <main id="contenido" className="mx-auto w-full max-w-3xl px-4 py-5 sm:py-8">
@@ -305,23 +456,45 @@ export function AccountBoard() {
               <TelegramIcon />
               {linking ? "Esperando Telegram…" : "Conectar con Telegram"}
             </button>
-            {linking && linkUrl && desktop ? (
+            {linking ? (
               <div className="rounded-xl border border-card-border bg-cream p-3">
-                <p className="text-sm font-extrabold text-ink">Escanéalo con tu celular</p>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(linkUrl)}`}
-                  alt="Código QR para conectar Telegram"
-                  className="mx-auto mt-3 h-[200px] w-[200px] rounded-lg bg-white p-2"
-                  width={200}
-                  height={200}
-                />
-                <a
-                  href={`tg://resolve?domain=${BOT}&start=link_${linkCode ?? ""}`}
-                  className="mt-3 inline-flex min-h-10 items-center justify-center rounded-xl border border-card-border px-3 text-sm font-extrabold text-brand-green-900"
-                >
-                  Abrir Telegram Desktop
-                </a>
+                {linkUrl && desktop ? (
+                  <>
+                    <p className="text-sm font-extrabold text-ink">Escanéalo con tu celular</p>
+                    {linkUrl && qrDataUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={qrDataUrl}
+                        alt="Código QR para conectar Telegram"
+                        className="mx-auto mt-3 h-[200px] w-[200px] rounded-lg bg-white p-2"
+                        width={200}
+                        height={200}
+                      />
+                    ) : (
+                      <div className="skeleton mx-auto mt-3 h-[200px] w-[200px] rounded-lg" aria-label="Generando QR" />
+                    )}
+                    <a
+                      href={`tg://resolve?domain=${BOT}&start=link_${linkCode ?? ""}`}
+                      className="mt-3 inline-flex min-h-10 items-center justify-center rounded-xl border border-card-border px-3 text-sm font-extrabold text-brand-green-900"
+                    >
+                      Abrir Telegram Desktop
+                    </a>
+                  </>
+                ) : (
+                  <p className="text-sm font-semibold text-ink-soft">Abre Telegram y confirma la conexión.</p>
+                )}
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <p className="text-sm font-extrabold text-ink">
+                    Quedan {formatRemain(remainMs)}
+                  </p>
+                  <button
+                    type="button"
+                    className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
+                    onClick={cancelLink}
+                  >
+                    Cancelar
+                  </button>
+                </div>
               </div>
             ) : null}
           </div>
@@ -335,7 +508,23 @@ export function AccountBoard() {
             onChange={(e) => setNickname(e.target.value)}
           />
         </label>
-        {status ? <p className="mt-2 text-sm font-semibold text-ink-soft">{status}</p> : null}
+        {status ? (
+          <p className="mt-2 text-sm font-semibold text-ink-soft">
+            {status}
+            {!linked && status.includes("conecta tu Telegram") ? (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  className="font-extrabold text-brand-green-900 underline"
+                  onClick={() => void connectLink(!desktop)}
+                >
+                  Conectar
+                </button>
+              </>
+            ) : null}
+          </p>
+        ) : null}
       </section>
 
       <section className="card mt-4 p-4">
@@ -362,7 +551,8 @@ export function AccountBoard() {
           >
             <span className="font-extrabold">Recomendado</span>
             <span className="mt-1 block text-ink-soft">
-              Te avisamos si tus {crop.name.toLowerCase()} pueden helarse o si viene mucha humedad. Resumen diario a las 6 p. m.
+              Te avisamos si tus {crop.name.toLowerCase()} pueden helarse o si viene mucha humedad. Resumen diario alrededor de
+              las 6 p. m.
             </span>
           </button>
           <button
@@ -527,11 +717,24 @@ export function AccountBoard() {
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
-                className="rounded-xl bg-brand-green-900 px-4 py-2 text-sm font-extrabold text-white"
-                onClick={() => persist({ mode: "personalizado", rules, promptText })}
+                className={`rounded-xl px-4 py-2 text-sm font-extrabold text-white disabled:opacity-60 ${
+                  saveOk ? "bg-semaforo-verde" : "bg-brand-green-900"
+                }`}
+                disabled={saving}
+                onClick={() => void persist({ mode: "personalizado", rules, promptText })}
               >
-                Aceptar
+                {acceptLabel}
               </button>
+              {toastError ? (
+                <button
+                  type="button"
+                  className="rounded-xl border border-semaforo-rojo px-4 py-2 text-sm font-extrabold text-semaforo-rojo"
+                  disabled={saving}
+                  onClick={() => void persist({ mode: "personalizado", rules, promptText })}
+                >
+                  Reintentar
+                </button>
+              ) : null}
               <button type="button" className="rounded-xl border border-card-border px-4 py-2 text-sm font-extrabold" onClick={() => setDraftStage("edit")}>
                 Editar
               </button>
@@ -555,10 +758,13 @@ export function AccountBoard() {
         {mode === "recomendado" ? (
           <button
             type="button"
-            className="mt-4 rounded-xl bg-brand-green-900 px-4 py-2 text-sm font-extrabold text-white"
-            onClick={() => persist({ mode: "recomendado", rules: recommendedRules(), promptText: "" })}
+            className={`mt-4 rounded-xl px-4 py-2 text-sm font-extrabold text-white disabled:opacity-60 ${
+              saveOk ? "bg-semaforo-verde" : "bg-brand-green-900"
+            }`}
+            disabled={saving}
+            onClick={() => void persist({ mode: "recomendado", rules: recommendedRules(), promptText: "" })}
           >
-            Guardar recomendado
+            {saving ? "Guardando…" : saveOk ? "✓ Guardado" : "Guardar recomendado"}
           </button>
         ) : null}
       </section>
@@ -580,6 +786,7 @@ export function AccountBoard() {
           className="mt-3 rounded-xl border border-semaforo-rojo px-3 py-2 text-sm font-extrabold text-semaforo-rojo"
           onClick={async () => {
             if (linked) await fetch("/api/account", { method: "DELETE" });
+            clearDraft();
             setLinked(false);
             setNickname("");
             setMode("recomendado");
@@ -590,6 +797,31 @@ export function AccountBoard() {
           {linked ? "Borrar mi cuenta" : "Borrar datos locales"}
         </button>
       </section>
+
+      {toast ? (
+        <div
+          role="status"
+          className={`fixed inset-x-4 bottom-[calc(72px+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md rounded-2xl px-4 py-3 text-sm font-extrabold shadow-[var(--shadow-card)] lg:bottom-6 ${
+            toastError ? "bg-semaforo-rojo text-white" : "bg-brand-green-900 text-white"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <p>{toast}</p>
+            <button type="button" className="shrink-0 underline" onClick={() => setToast(null)}>
+              Cerrar
+            </button>
+          </div>
+          {toastError ? (
+            <button
+              type="button"
+              className="mt-2 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-extrabold"
+              onClick={() => void persist({ mode, rules, promptText })}
+            >
+              Reintentar
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </main>
   );
 }

@@ -1,9 +1,12 @@
 import { CROP_THRESHOLDS } from "@/lib/crop-thresholds";
-import type { CropId } from "@/lib/crops";
+import { getCrop, type CropId } from "@/lib/crops";
 import { formatHourAmPm, rainPercent } from "@/lib/format";
 import { hourFlags } from "@/lib/shading";
 import { peruHour } from "@/lib/time";
 import type { ForecastHour, Level } from "@/lib/types";
+
+/** Offset de dosel (igual que pipeline/rules.py CANOPY_OFFSET). */
+const CANOPY_OFFSET_C = 1.8;
 
 /**
  * Ayudas de la pantalla Pronóstico: ventanas por día (hora de Perú), riesgo por hora
@@ -113,8 +116,10 @@ export function pickNowMs(rows: ForecastHour[], runIso: string, realNowMs: numbe
 // ---------------------------------------------------------------------------
 
 export type HourRisk = {
-  /** Temperatura que importa para la helada: hojas (t − 1,8 °C) en papa/flores, aire en palta. */
-  leafC: number;
+  /** T 2 m: misma base que rules.py / s1_level para comparar con umbrales. */
+  frostCompareC: number;
+  /** Temperatura “en las hojas” para mostrar (null en palta). */
+  canopyC: number | null;
   frost: Level;
   fungus: Level;
   level: Level;
@@ -123,8 +128,15 @@ export type HourRisk = {
 };
 
 /** Temperatura de comparación con rules.py: T 2 m (misma base que s1_level). */
-export function leafTempC(h: ForecastHour, _cropId: CropId) {
+export function frostCompareTempC(h: ForecastHour, _cropId?: CropId) {
+  void _cropId;
   return h.t_c;
+}
+
+/** Para mostrar “en las hojas”: t_c − 1,8 °C en papa/flores; null en palta. */
+export function canopyDisplayTempC(h: ForecastHour, cropId: CropId) {
+  if (!getCrop(cropId).usesCanopy) return null;
+  return h.t_c - CANOPY_OFFSET_C;
 }
 
 /**
@@ -156,9 +168,10 @@ export function computeHourRisks(rows: ForecastHour[], cropId: CropId, runIso: s
   for (const h of sorted) {
     const t = Date.parse(h.valid_utc);
     const flags = hourFlags(h, cropId, runIso);
-    const leafC = leafTempC(h, cropId);
-    const frost: Level = flags.frost ? (leafC <= th.frostDamageC ? "rojo" : "amarillo") : "verde";
-    map.set(h.valid_utc, { leafC, frost, fungus: "verde", level: frost, streak: 0 });
+    const frostCompareC = frostCompareTempC(h, cropId);
+    const canopyC = canopyDisplayTempC(h, cropId);
+    const frost: Level = flags.frost ? (frostCompareC <= th.frostDamageC ? "rojo" : "amarillo") : "verde";
+    map.set(h.valid_utc, { frostCompareC, canopyC, frost, fungus: "verde", level: frost, streak: 0 });
 
     const contiguous = t - prevMs <= 1.5 * HOUR_MS;
     if (flags.pathogen) {
@@ -174,7 +187,16 @@ export function computeHourRisks(rows: ForecastHour[], cropId: CropId, runIso: s
 }
 
 export function riskOf(map: Map<string, HourRisk>, h: ForecastHour): HourRisk {
-  return map.get(h.valid_utc) ?? { leafC: h.t_c, frost: "verde", fungus: "verde", level: "verde", streak: 0 };
+  return (
+    map.get(h.valid_utc) ?? {
+      frostCompareC: h.t_c,
+      canopyC: null,
+      frost: "verde",
+      fungus: "verde",
+      level: "verde",
+      streak: 0,
+    }
+  );
 }
 
 // ---------------------------------------------------------------------------

@@ -3,7 +3,7 @@ name: notify
 on:
   workflow_dispatch:
   schedule:
-    - cron: "5 * * * *"
+    - cron: "5,35 * * * *"
 
 jobs:
   resumen:
