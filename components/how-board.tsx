@@ -135,6 +135,93 @@ function GlobalCellAnim() {
   );
 }
 
+/** Ilustración: un cuadro ~27 km se parte en celdas ~3 km con el relieve. */
+function LocalRefineAnim() {
+  const cells = [
+    { x: 48, y: 52, t: "−1 °C", fill: "#7AB8E8" },
+    { x: 156, y: 52, t: "1 °C", fill: "#9EC9F0" },
+    { x: 264, y: 52, t: "−2 °C", fill: "#5A9FD6" },
+    { x: 48, y: 126, t: "8 °C", fill: "#F2D060" },
+    { x: 156, y: 126, t: "7 °C", fill: "#E8C24A" },
+    { x: 264, y: 126, t: "3 °C", fill: "#B8D4E8" },
+    { x: 48, y: 200, t: "14 °C", fill: "#78C000" },
+    { x: 156, y: 200, t: "12 °C", fill: "#8BC634" },
+    { x: 264, y: 200, t: "9 °C", fill: "#C5D96A" },
+  ] as const;
+
+  return (
+    <div className="how-refine mt-5 flex min-h-0 w-full flex-1 flex-col" aria-hidden="true">
+      <svg
+        viewBox="0 0 420 320"
+        className="h-full min-h-[280px] w-full flex-1"
+        preserveAspectRatio="xMidYMid meet"
+        role="presentation"
+      >
+        <defs>
+          <linearGradient id="how-refine-sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#DDF0FC" />
+            <stop offset="1" stopColor="#F7F3E8" />
+          </linearGradient>
+        </defs>
+        <rect width="420" height="320" rx="16" fill="url(#how-refine-sky)" />
+
+        <path d="M16 268 L80 268 L130 188 L185 235 L255 95 L320 205 L375 70 L404 268 Z" fill="#94B97F" />
+        <path d="M255 95 L238 128 L250 120 L258 138 L272 118 L288 130 Z" fill="#FFFFFF" opacity="0.95" />
+        <path d="M375 70 L355 108 L368 100 L378 118 L392 96 L404 108 Z" fill="#FFFFFF" opacity="0.95" />
+        <path d="M16 268 Q210 248 404 268 L404 300 L16 300 Z" fill="#5E9441" />
+
+        {/* Cuadro grueso (~27 km) */}
+        <g className="how-refine-coarse">
+          <rect x="40" y="48" width="340" height="236" rx="14" fill="#0078CC" fillOpacity="0.28" stroke="#0078CC" strokeWidth="3" />
+          <text x="210" y="78" textAnchor="middle" fontSize="14" fontWeight="800" fill="#0078CC">
+            Un cuadro de ~27 km
+          </text>
+          <rect x="148" y="148" width="124" height="48" rx="12" fill="#14301B" />
+          <text x="210" y="178" textAnchor="middle" fontSize="20" fontWeight="800" fill="#FFFFFF">
+            4 °C
+          </text>
+        </g>
+
+        {/* Rejilla fina (~3 km) */}
+        <g className="how-refine-fine">
+          {cells.map((c) => (
+            <g key={`${c.x}-${c.y}`}>
+              <rect
+                x={c.x}
+                y={c.y}
+                width="100"
+                height="68"
+                rx="10"
+                fill={c.fill}
+                fillOpacity="0.72"
+                stroke="#14301B"
+                strokeOpacity="0.35"
+                strokeWidth="1.5"
+              />
+              <text x={c.x + 50} y={c.y + 40} textAnchor="middle" fontSize="15" fontWeight="800" fill="#14301B">
+                {c.t}
+              </text>
+            </g>
+          ))}
+          <text x="210" y="36" textAnchor="middle" fontSize="14" fontWeight="800" fill="#00540C">
+            Celdas de ~3 km
+          </text>
+        </g>
+
+        <g className="how-refine-badge">
+          <rect x="118" y="278" width="184" height="32" rx="12" fill="#FFFFFF" stroke="#78C000" strokeWidth="2" />
+          <text x="210" y="299" textAnchor="middle" fontSize="13" fontWeight="800" fill="#00540C">
+            Ajuste con el relieve
+          </text>
+        </g>
+      </svg>
+      <p className="mt-2 shrink-0 text-sm font-semibold text-ink-soft sm:text-base">
+        El modelo local parte el cuadro grande y asigna una temperatura distinta a valle, ladera y nevado.
+      </p>
+    </div>
+  );
+}
+
 function pickHourIndex(grid: DecodedGrid) {
   const hours = grid.meta.hours_utc ?? [];
   let best = 0;
@@ -534,7 +621,7 @@ export function HowBoard() {
 
           {step === 1 ? (
             <>
-              <div>
+              <div className="flex min-h-0 flex-col">
                 <h2 className={heading}>2 · {STEPS[1].title}</h2>
                 <p className={phrase}>
                   AgroKallpa baja esa información a celdas de 3 km y las ajusta con el relieve real.
@@ -552,6 +639,7 @@ export function HowBoard() {
                       : ` frente a ${formatTempC(details.s1.t_ref27_c)} del pronóstico mundial.`}
                   </p>
                 ) : null}
+                <LocalRefineAnim />
               </div>
               <DomainMap rasters={rasters} mode="compare" split={split} onSplit={setSplit} district={district} />
             </>

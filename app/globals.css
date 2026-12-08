@@ -743,6 +743,90 @@ button:disabled {
   }
 }
 
+/* Cómo funciona · paso 2: cuadro ~27 km → celdas ~3 km */
+.how-refine-coarse {
+  animation: how-refine-coarse 8s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.how-refine-fine {
+  animation: how-refine-fine 8s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.how-refine-badge {
+  animation: how-refine-badge 8s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes how-refine-coarse {
+  0%,
+  22% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  38%,
+  78% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  92%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes how-refine-fine {
+  0%,
+  26% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  40%,
+  78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  92%,
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes how-refine-badge {
+  0%,
+  34% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  46%,
+  78% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  92%,
+  100% {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .how-refine-coarse,
+  .how-refine-fine,
+  .how-refine-badge {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .how-refine-coarse {
+    opacity: 0.35 !important;
+  }
+}
+
 .map-fullscreen {
   position: relative;
   height: calc(100dvh - var(--bottom-nav) - 3.5rem);
