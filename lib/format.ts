@@ -6,17 +6,6 @@ const HOUR = new Intl.DateTimeFormat("es-PE", {
   minute: "2-digit",
   hour12: true,
 });
-const UPDATED = new Intl.DateTimeFormat("es-PE", {
-  timeZone: "America/Lima",
-  hour: "numeric",
-  minute: "2-digit",
-  hour12: true,
-});
-const WEEKDAY = new Intl.DateTimeFormat("es-PE", {
-  timeZone: "America/Lima",
-  weekday: "short",
-});
-
 export function formatTempC(value: number, decimals = 0) {
   const n = decimals === 0 ? TEMP.format(Math.round(value)) : TEMP_1.format(value);
   return `${n} °C`;
@@ -55,14 +44,24 @@ export function rainPercent(value: number | null | undefined) {
   return Math.round(Math.min(100, Math.max(0, value)));
 }
 
-export function formatUpdatedFarmer(createdAt: string) {
-  const when = UPDATED.format(new Date(createdAt)).toLowerCase().replace(/\s+/g, " ");
-  const today = new Date();
-  const created = new Date(createdAt);
-  const sameDay =
-    WEEKDAY.format(today) === WEEKDAY.format(created) &&
-    Math.abs(today.getTime() - created.getTime()) < 36 * 3600 * 1000;
-  return sameDay ? `Actualizado hoy, ${when}` : `Actualizado ${WEEKDAY.format(created)}, ${when}`;
+/** Horas enteras desde la última corrida ok. */
+export function hoursSinceUpdate(createdAt: string, nowMs: number) {
+  const created = Date.parse(createdAt);
+  if (!Number.isFinite(created)) return 0;
+  return Math.max(0, Math.floor((nowMs - created) / 3_600_000));
+}
+
+/** Cabecera: "Actualizado hace X h". */
+export function formatUpdatedFarmer(createdAt: string, nowMs: number) {
+  const h = hoursSinceUpdate(createdAt, nowMs);
+  return h < 1 ? "Actualizado hace menos de 1 h" : `Actualizado hace ${h} h`;
+}
+
+/** Datos con más de 7 h: mostrar aviso discreto. */
+export function isStaleUpdate(createdAt: string, nowMs: number) {
+  const created = Date.parse(createdAt);
+  if (!Number.isFinite(created)) return false;
+  return nowMs - created > 7 * 3_600_000;
 }
 
 export function dayKeyPe(iso: string) {

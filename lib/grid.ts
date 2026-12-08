@@ -66,12 +66,23 @@ function cumsumAxis(data: Int32Array, shape: number[], axis: number) {
   }
 }
 
+/** Si el cuerpo sigue gzip (p. ej. sin Content-Encoding), descomprime; si no, pasa tal cual. */
+async function maybeGunzipWhole(buffer: ArrayBuffer): Promise<ArrayBuffer> {
+  const head = new Uint8Array(buffer, 0, Math.min(2, buffer.byteLength));
+  if (head.length >= 2 && head[0] === 0x1f && head[1] === 0x8b) {
+    const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return await new Response(stream).arrayBuffer();
+  }
+  return buffer;
+}
+
 export async function decodeGrid(buffer: ArrayBuffer): Promise<DecodedGrid> {
-  const bytes = new Uint8Array(buffer);
+  const unpacked = await maybeGunzipWhole(buffer);
+  const bytes = new Uint8Array(unpacked);
   if (bytes.length < 8 || MAGIC.some((b, i) => bytes[i] !== b)) {
     throw new Error("La grilla no tiene el formato esperado.");
   }
-  const view = new DataView(buffer);
+  const view = new DataView(unpacked);
   const metaLen = view.getUint32(4, true);
   const metaJson = new TextDecoder().decode(bytes.subarray(8, 8 + metaLen));
   const meta = JSON.parse(metaJson) as GridMeta;

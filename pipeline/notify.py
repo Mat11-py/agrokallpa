@@ -18,6 +18,9 @@ PERU = timezone(timedelta(hours=-5))
 RANK = {"verde": 0, "amarillo": 1, "rojo": 2}
 EMOJI = {"verde": "🟢", "amarillo": "🟡", "rojo": "🔴"}
 S2_WORD = {"verde": "Sin riesgo", "amarillo": "Atento", "rojo": "Peligro"}
+RECOVERY_MINUTES = 90
+DEFAULT_LLUVIA_UMBRAL = 50.0
+DEFAULT_VIENTO_UMBRAL = 7.0
 GROQ_SYSTEM = (
     "Redacta en español llano una alerta de máximo 6 líneas para un productor. "
     "Usa SOLO las cifras ya formateadas del JSON (como '12 °C' o '6 a. m.'), sin inventar números. "
@@ -184,10 +187,70 @@ def _send(token: str, chat_id: int, text: str) -> None:
     raise RuntimeError("Telegram no aceptó el mensaje después de reintentos.")
 
 
-def _levels_up(prev: dict[str, Any] | None, s1: str, s2: str) -> bool:
-    if not prev:
+def _hora_to_minutes(hhmm: str) -> int:
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def resumen_due(
+    hora: str,
+    peru: datetime,
+    *,
+    recovery_minutes: int = RECOVERY_MINUTES,
+) -> bool:
+    """hora_resumen ya pasó hoy y el atraso es ≤ recovery_minutes (ventana de recuperación)."""
+    target = _hora_to_minutes(hora)
+    now_m = peru.hour * 60 + peru.minute
+    if now_m < target:
         return False
-    return RANK[s1] > RANK.get(str(prev.get("s1")), -1) or RANK[s2] > RANK.get(str(prev.get("s2")), -1)
+    return (now_m - target) <= recovery_minutes
+
+
+def _tipo_umbral(pref: dict[str, Any], tipo: str) -> float | None:
+    defaults = {"lluvia": DEFAULT_LLUVIA_UMBRAL, "viento": DEFAULT_VIENTO_UMBRAL}
+    for r in _rules_obj(pref).get("rules") or []:
+        if str(r.get("tipo")) == tipo and r.get("umbral") is not None:
+            return float(r["umbral"])
+    return defaults.get(tipo)
+
+
+def _lluvia_level(peak_pct: float, umbral: float) -> str:
+    peligro = 70.0 if umbral <= 70 else umbral
+    if peak_pct >= peligro:
+        return "rojo"
+    if peak_pct >= umbral:
+        return "amarillo"
+    return "verde"
+
+
+def _viento_level(avg_ms: float, umbral: float) -> str:
+    peligro = 7.0 if umbral <= 7 else umbral
+    if avg_ms >= peligro:
+        return "rojo"
+    if avg_ms >= umbral:
+        return "amarillo"
+    return "verde"
+
+
+def _peak_rain_pct(hours: list[dict[str, Any]]) -> float:
+    vals = [float(h["precip_prob"]) for h in hours if h.get("precip_prob") is not None]
+    return max(vals) if vals else 0.0
+
+
+def _avg_wind_ms(hours: list[dict[str, Any]]) -> float:
+    speeds: list[float] = []
+    for h in hours:
+        u, v = h.get("u"), h.get("v")
+        if u is None or v is None:
+            continue
+        speeds.append((float(u) ** 2 + float(v) ** 2) ** 0.5)
+    return sum(speeds) / len(speeds) if speeds else 0.0
+
+
+def _metric_rose(prev: dict[str, Any] | None, key: str, level: str) -> bool:
+    if not prev or prev.get(key) is None:
+        return True
+    return RANK[level] > RANK.get(str(prev.get(key)), -1)
 
 
 def _district_names() -> dict[str, str]:
@@ -301,7 +364,7 @@ def _pref_hora_resumen(pref: dict[str, Any]) -> str | None:
 
 
 def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
-    """Solo avisos inmediatos cuando el semáforo sube (respeta alert_prefs.inmediato)."""
+    """Avisos inmediatos cuando helada/hongo/lluvia/viento alcanzan umbral (respeta inmediato)."""
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     if not token or not supabase_configured():
         log("notify: sin token de Telegram o sin Supabase; no se envían alertas.")
@@ -313,6 +376,17 @@ def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
     prefs = _prefs_map(sb)
     sem_rows = sb.table("semaforos").select("district_id, crop_id, s1_level, s2_level, details").eq("run_id", run_id).execute().data or []
     by_key = {(r["district_id"], r["crop_id"]): r for r in sem_rows}
+    fc_rows = (
+        sb.table("district_forecast")
+        .select("district_id, precip_prob, u, v")
+        .eq("run_id", run_id)
+        .execute()
+        .data
+        or []
+    )
+    hours_by_district: dict[str, list[dict[str, Any]]] = {}
+    for row in fc_rows:
+        hours_by_district.setdefault(row["district_id"], []).append(row)
     subs = sb.table("subscriptions").select("*").eq("active", True).execute().data or []
 
     sent = 0
@@ -326,22 +400,46 @@ def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
             continue
         details = sem["details"]
         prev = sub.get("last_levels") or {}
+        is_first = not prev or (prev.get("s1") is None and prev.get("s2") is None)
+        hours = hours_by_district.get(sub["district_id"], [])
+        lluvia_umbral = _tipo_umbral(pref, "lluvia") or DEFAULT_LLUVIA_UMBRAL
+        viento_umbral = _tipo_umbral(pref, "viento") or DEFAULT_VIENTO_UMBRAL
+        lluvia_level = _lluvia_level(_peak_rain_pct(hours), lluvia_umbral)
+        viento_level = _viento_level(_avg_wind_ms(hours), viento_umbral)
+
         last_alert = sub.get("last_alert_at")
         recent = False
         if last_alert:
             stamp = datetime.fromisoformat(str(last_alert).replace("Z", "+00:00"))
             recent = now - stamp < timedelta(hours=12)
-        rose = _levels_up(prev if prev else None, sem["s1_level"], sem["s2_level"])
+
         helada_ok = _level_triggers(pref, "helada", sem["s1_level"]) and (
-            not prev or RANK[sem["s1_level"]] > RANK.get(str(prev.get("s1")), -1)
+            is_first or RANK[sem["s1_level"]] > RANK.get(str(prev.get("s1")), -1)
         )
         hongo_ok = _level_triggers(pref, "hongo", sem["s2_level"]) and (
-            not prev or RANK[sem["s2_level"]] > RANK.get(str(prev.get("s2")), -1)
+            is_first or RANK[sem["s2_level"]] > RANK.get(str(prev.get("s2")), -1)
         )
-        if not rose or not (helada_ok or hongo_ok) or (
-            recent and prev.get("s1") == sem["s1_level"] and prev.get("s2") == sem["s2_level"]
-        ):
-            next_levels = {"s1": sem["s1_level"], "s2": sem["s2_level"], "daily_on": prev.get("daily_on")}
+        lluvia_ok = _level_triggers(pref, "lluvia", lluvia_level) and _metric_rose(
+            None if is_first else prev, "lluvia", lluvia_level
+        )
+        viento_ok = _level_triggers(pref, "viento", viento_level) and _metric_rose(
+            None if is_first else prev, "viento", viento_level
+        )
+        any_fire = helada_ok or hongo_ok or lluvia_ok or viento_ok
+        same_levels = (
+            prev.get("s1") == sem["s1_level"]
+            and prev.get("s2") == sem["s2_level"]
+            and prev.get("lluvia") == lluvia_level
+            and prev.get("viento") == viento_level
+        )
+        next_levels = {
+            "s1": sem["s1_level"],
+            "s2": sem["s2_level"],
+            "lluvia": lluvia_level,
+            "viento": viento_level,
+            "daily_on": prev.get("daily_on"),
+        }
+        if not any_fire or (recent and same_levels):
             sb.table("subscriptions").update({"last_levels": next_levels}).eq("chat_id", sub["chat_id"]).eq(
                 "district_id", sub["district_id"]
             ).eq("crop_id", sub["crop_id"]).execute()
@@ -357,11 +455,6 @@ def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
         sent += 1
         time.sleep(0.05)
         log(f"notify: aviso chat={sub['chat_id']} {key} via {source}")
-        next_levels = {
-            "s1": sem["s1_level"],
-            "s2": sem["s2_level"],
-            "daily_on": prev.get("daily_on"),
-        }
         sb.table("subscriptions").update(
             {"last_levels": next_levels, "last_alert_at": now.isoformat()}
         ).eq("chat_id", sub["chat_id"]).eq("district_id", sub["district_id"]).eq("crop_id", sub["crop_id"]).execute()
@@ -369,7 +462,7 @@ def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
 
 
 def notify_hourly(now_utc: datetime | None = None) -> None:
-    """Resúmenes diarios a la hora_resumen elegida (hora Perú)."""
+    """Resúmenes diarios: ventana de recuperación ≤90 min tras hora_resumen (hora Perú)."""
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     if not token or not supabase_configured():
         log("notify_hourly: sin token o Supabase.")
@@ -377,9 +470,6 @@ def notify_hourly(now_utc: datetime | None = None) -> None:
 
     now = now_utc or datetime.now(timezone.utc)
     peru = now.astimezone(PERU)
-    # Redondea a :00 o :30 (cron corre a :05 y :35).
-    slot_min = 0 if peru.minute < 15 else 30 if peru.minute < 45 else 0
-    hour_label = f"{peru.hour:02d}:{slot_min:02d}"
     today = peru.date().isoformat()
 
     sb = _client()
@@ -405,7 +495,7 @@ def notify_hourly(now_utc: datetime | None = None) -> None:
     for sub in subs:
         pref = prefs.get((int(sub["chat_id"]), sub["district_id"], sub["crop_id"]), _default_pref())
         hora = _pref_hora_resumen(pref)
-        if hora is None or hora != hour_label:
+        if hora is None or not resumen_due(hora, peru):
             continue
         key = (sub["district_id"], sub["crop_id"])
         sem = by_key.get(key)
@@ -424,16 +514,18 @@ def notify_hourly(now_utc: datetime | None = None) -> None:
         _send(token, int(sub["chat_id"]), "Resumen del día.\n" + text)
         sent += 1
         time.sleep(0.05)
-        log(f"notify_hourly: resumen chat={sub['chat_id']} {key} hora={hour_label} via {source}")
+        log(f"notify_hourly: resumen chat={sub['chat_id']} {key} hora={hora} via {source}")
         next_levels = {
             "s1": sem["s1_level"],
             "s2": sem["s2_level"],
+            "lluvia": prev.get("lluvia"),
+            "viento": prev.get("viento"),
             "daily_on": today,
         }
         sb.table("subscriptions").update(
             {"last_levels": next_levels, "last_alert_at": now.isoformat()}
         ).eq("chat_id", sub["chat_id"]).eq("district_id", sub["district_id"]).eq("crop_id", sub["crop_id"]).execute()
-    log(f"notify_hourly: {sent} resúmenes a las {hour_label}")
+    log(f"notify_hourly: {sent} resúmenes (ventana ≤{RECOVERY_MINUTES} min)")
 
 
 if __name__ == "__main__":

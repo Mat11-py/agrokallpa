@@ -25,6 +25,7 @@ from store import (
     insert_run,
     insert_semaforos,
     mark_run,
+    prune_old_runs,
     supabase_configured,
     upload_grid,
 )
@@ -265,6 +266,12 @@ def run(local_only: bool = False) -> int:
             insert_forecasts(run_id, forecast_rows)
             insert_semaforos(run_id, semaforos)
             mark_run(run_id, "ok", grid_path=stored)
+            try:
+                n_pruned = prune_old_runs(keep_days=7)
+                if n_pruned:
+                    log(f"prune: {n_pruned} corridas >7d eliminadas")
+            except Exception as prune_exc:  # noqa: BLE001
+                log(f"prune falló sin tumbar la corrida: {prune_exc}")
             stage("supabase", t0)
             try:
                 notify_after_run(run_id, now_utc=now)

@@ -834,7 +834,7 @@ button:disabled {
 }
 
 .map-timeline {
-  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  padding-bottom: 0.35rem;
 }
 
 .map-fullscreen .maplibregl-ctrl-bottom-right {
@@ -844,6 +844,21 @@ button:disabled {
 
 .map-fullscreen .maplibregl-ctrl-bottom-left {
   bottom: 7.5rem;
+}
+
+/* Icono “Ir a mi chacra” alineado con el control de zoom (celular). */
+.map-chacra-btn {
+  right: 0.5rem;
+  bottom: calc(7.5rem + 58px);
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
 .telegram-connect {
@@ -866,9 +881,26 @@ button:disabled {
   filter: brightness(0.96);
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 767px) {
+  .map-fullscreen .maplibregl-ctrl-bottom-right {
+    bottom: 8.75rem;
+    right: 0.5rem;
+  }
+
+  .map-chacra-btn {
+    right: 0.5rem;
+    bottom: calc(8.75rem + 58px);
+  }
+
+  /* La barra inferior ya deja hueco; no sumar padding vacío bajo la timeline. */
   .map-timeline {
-    padding-bottom: calc(var(--bottom-nav) + env(safe-area-inset-bottom) + 0.35rem);
+    padding-bottom: 0.25rem;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .map-timeline {
+    padding-bottom: calc(var(--bottom-nav) + env(safe-area-inset-bottom) + 0.25rem);
   }
 }
 

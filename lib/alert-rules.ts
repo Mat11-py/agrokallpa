@@ -17,7 +17,7 @@ const RESUMEN_HORA_SET = new Set<string>(RESUMEN_HORAS);
 
 export const ResumenHoraSchema = z
   .string()
-  .regex(/^([0][5-9]|1[0-9]|2[0-1]):(00|30)$/, "Hora inválida")
+  .regex(/^((0[5-9]|1[0-9]|20):(00|30)|21:00)$/, "Hora inválida")
   .refine((v) => RESUMEN_HORA_SET.has(v), "Hora fuera de rango");
 
 export const AlertRuleSchema = z.object({

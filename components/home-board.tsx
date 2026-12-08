@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { CordilleraBg } from "@/components/cordillera-bg";
 import { useFarm } from "@/components/farm-provider";
 import { HelpTip } from "@/components/help-tip";
 import { IconFrost, IconLeaf, LevelIcon } from "@/components/icons";
 import { FrostThermometer, FungusBar } from "@/components/risk-gauges";
-import { frostAdvice, heroPhrase, pathogenAdvice, topLevel } from "@/lib/farm-copy";
+import { heroPhrase, pathogenAdvice, topLevel } from "@/lib/farm-copy";
 import { buildDayWindows, pickNowMs } from "@/lib/forecast-day";
 import { formatHourAmPm, formatTempC } from "@/lib/format";
 import { GLOSSARY, SEMAFORO_LABEL, pathogenTerm } from "@/lib/glossary";
@@ -20,16 +21,27 @@ export function HomeBoard() {
   const semaforo = bundle.semaforos.find((row) => row.district_id === district.id && row.crop_id === crop.id);
   const hours = bundle.forecasts.filter((row) => row.district_id === district.id);
   const start = bundle.run.created_at;
-  const nowMs = pickNowMs(hours, start, Date.now());
-  const days = buildDayWindows(hours, nowMs).map((w) => {
-    let tMin = w.hours[0]?.t_c ?? 0;
-    let tMax = tMin;
-    for (const hour of w.hours) {
-      tMin = Math.min(tMin, hour.t_c);
-      tMax = Math.max(tMax, hour.t_c);
-    }
-    return { name: w.name, stamp: w.hours[0]?.valid_utc ?? start, tMin, tMax };
-  });
+  /** Misma ancla de hora que Pronóstico → misma mín/máx en “Hoy y esta noche”. */
+  const [nowMs, setNowMs] = useState(() => pickNowMs(hours, start, Date.parse(start)));
+  useEffect(() => {
+    const tick = () => setNowMs(pickNowMs(hours, start, Date.now()));
+    tick();
+    const id = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(id);
+  }, [hours, start]);
+  const days = useMemo(
+    () =>
+      buildDayWindows(hours, nowMs).map((w) => {
+        let tMin = w.hours[0]?.t_c ?? 0;
+        let tMax = tMin;
+        for (const hour of w.hours) {
+          tMin = Math.min(tMin, hour.t_c);
+          tMax = Math.max(tMax, hour.t_c);
+        }
+        return { name: w.name, stamp: w.hours[0]?.valid_utc ?? start, tMin, tMax };
+      }),
+    [hours, nowMs, start],
+  );
 
   if (!semaforo) {
     return (
@@ -116,7 +128,6 @@ export function HomeBoard() {
           <div className="mt-4">
             <FrostThermometer leafTempC={frostMarkTemp} cropId={crop.id} level={details.s1.level} />
           </div>
-          <p className="mt-3 text-sm leading-relaxed text-ink-soft">{frostAdvice(details)}</p>
           {details.s1.clear_sky ? <p className="mt-2 text-sm font-bold">Cielo despejado: más chance de helada radiativa.</p> : null}
         </article>
 

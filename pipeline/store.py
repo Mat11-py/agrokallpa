@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import gzip
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -68,7 +69,53 @@ def upload_grid(run_id: str, grid_file: Path) -> str:
     data = grid_file.read_bytes()
     latest = "latest/grid.json"
     copy = f"{run_id}/grid.json"
-    opts = {"content-type": "application/octet-stream", "upsert": "true", "cache-control": "60"}
-    sb.storage.from_("forecasts").upload(latest, data, opts)
-    sb.storage.from_("forecasts").upload(copy, data, opts)
+    gz = gzip.compress(data, compresslevel=6)
+    latest_opts = {
+        "content-type": "application/octet-stream",
+        "content-encoding": "gzip",
+        "upsert": "true",
+        "cache-control": "public, max-age=1800",
+    }
+    copy_opts = {
+        "content-type": "application/octet-stream",
+        "upsert": "true",
+        "cache-control": "public, max-age=1800",
+    }
+    sb.storage.from_("forecasts").upload(latest, gz, latest_opts)
+    sb.storage.from_("forecasts").upload(copy, data, copy_opts)
     return latest
+
+
+def prune_old_runs(keep_days: int = 7) -> int:
+    """Borra corridas de más de keep_days: DB (cascade) + Storage runs/<id>/grid.json.
+    Nunca toca latest/grid.json ni la última corrida ok.
+    """
+    if not supabase_configured():
+        return 0
+    sb = _client()
+    latest_rows = (
+        sb.table("runs")
+        .select("id")
+        .eq("status", "ok")
+        .order("created_at", desc=True)
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    keep_id = latest_rows[0]["id"] if latest_rows else None
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=keep_days)).isoformat()
+    old = sb.table("runs").select("id").lt("created_at", cutoff).execute().data or []
+    deleted = 0
+    for row in old:
+        rid = row["id"]
+        if keep_id and rid == keep_id:
+            continue
+        try:
+            sb.storage.from_("forecasts").remove([f"{rid}/grid.json"])
+        except Exception:  # noqa: BLE001
+            pass
+        # district_forecast y semaforos tienen ON DELETE CASCADE
+        sb.table("runs").delete().eq("id", rid).execute()
+        deleted += 1
+    return deleted

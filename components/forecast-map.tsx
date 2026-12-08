@@ -717,51 +717,57 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         </div>
       ) : null}
 
-      <div className="absolute left-3 top-3 z-20 flex flex-col gap-1.5">
-        {VARS.map((item) => (
+      {/* Capas: columna en escritorio; fila deslizable arriba en celular */}
+      <div className="absolute inset-x-0 top-0 z-20 md:inset-x-auto md:left-3 md:top-3 md:right-auto">
+        <div className="flex gap-1.5 overflow-x-auto px-2 py-2 scrollbar-none md:flex-col md:overflow-visible md:px-0 md:py-0">
+          {VARS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={variable === item.id && !compareOn}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-left text-[11px] font-extrabold shadow-sm transition-colors duration-150 md:gap-1.5 md:px-3 md:py-2 md:text-xs ${
+                variable === item.id && !compareOn
+                  ? "border-brand-green-900 bg-brand-lime-soft text-brand-green-900"
+                  : "border-white/80 bg-card/95 text-ink"
+              }`}
+              onClick={() => {
+                setCompareOn(false);
+                setVariable(item.id);
+              }}
+            >
+              <span className="md:hidden">{item.short}</span>
+              <span className="hidden md:inline">{MAP_LABEL[item.id]}</span>
+            </button>
+          ))}
           <button
-            key={item.id}
             type="button"
-            aria-pressed={variable === item.id && !compareOn}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-left text-xs font-extrabold shadow-sm transition-colors duration-150 ${
-              variable === item.id && !compareOn
-                ? "border-brand-green-900 bg-brand-lime-soft text-brand-green-900"
-                : "border-white/80 bg-card/95 text-ink"
+            aria-pressed={compareOn}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-extrabold shadow-sm md:gap-1.5 md:px-3 md:py-2 md:text-xs ${
+              compareOn ? "border-brand-green-900 bg-brand-lime-soft text-brand-green-900" : "border-white/80 bg-card/95"
             }`}
             onClick={() => {
-              setCompareOn(false);
-              setVariable(item.id);
+              setCompareOn(true);
+              setVariable("t_c");
             }}
           >
-            {MAP_LABEL[item.id]}
+            <span className="md:hidden">Antes/ahora</span>
+            <span className="hidden md:inline">Antes y ahora</span>
           </button>
-        ))}
-        <button
-          type="button"
-          aria-pressed={compareOn}
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-extrabold shadow-sm ${
-            compareOn ? "border-brand-green-900 bg-brand-lime-soft text-brand-green-900" : "border-white/80 bg-card/95"
-          }`}
-          onClick={() => {
-            setCompareOn(true);
-            setVariable("t_c");
-          }}
-        >
-          Antes y ahora
-        </button>
-        <button
-          type="button"
-          className="rounded-full border border-white/80 bg-card/95 px-3 py-2 text-xs font-extrabold shadow-sm"
-          onClick={() => {
-            const active = DISTRICTS.find((d) => d.id === selectedDistrict);
-            if (active && mapRef.current) mapRef.current.easeTo({ center: [active.lon, active.lat], zoom: 9.2, duration: 500 });
-          }}
-        >
-          Ir a mi chacra
-        </button>
+          <button
+            type="button"
+            className="hidden rounded-full border border-white/80 bg-card/95 px-3 py-2 text-xs font-extrabold shadow-sm md:inline-flex"
+            onClick={() => {
+              const active = DISTRICTS.find((d) => d.id === selectedDistrict);
+              if (active && mapRef.current) mapRef.current.easeTo({ center: [active.lon, active.lat], zoom: 9.2, duration: 500 });
+            }}
+          >
+            Ir a mi chacra
+          </button>
+        </div>
       </div>
 
-      <div className="absolute right-3 top-3 z-20 rounded-xl bg-card/95 p-2.5 shadow-sm">
+      {/* Leyenda vertical (escritorio) */}
+      <div className="absolute right-3 top-3 z-20 hidden rounded-xl bg-card/95 p-2.5 shadow-sm md:block">
         <p className="mb-1.5 text-center text-xs font-extrabold text-ink">{MAP_UNIT[variable]}</p>
         <p className="mb-1 text-center text-[11px] font-extrabold leading-none text-ink-soft">
           {MAP_LEGEND_ENDS[variable].top}
@@ -795,6 +801,27 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
           {MAP_LEGEND_ENDS[variable].bottom}
         </p>
       </div>
+
+      {/* Ir a mi chacra: icono junto al zoom (celular) */}
+      <button
+        type="button"
+        aria-label="Ir a mi chacra"
+        title="Ir a mi chacra"
+        className="map-chacra-btn absolute z-20 flex h-[29px] w-[29px] items-center justify-center rounded border border-[#ddd] bg-white text-brand-green-900 shadow-sm md:hidden"
+        onClick={() => {
+          const active = DISTRICTS.find((d) => d.id === selectedDistrict);
+          if (active && mapRef.current) mapRef.current.easeTo({ center: [active.lon, active.lat], zoom: 9.2, duration: 500 });
+        }}
+      >
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
+          <path
+            d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5Z"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
 
       {compareOn ? (
         <label className="absolute bottom-24 left-3 right-3 z-20 mx-auto max-w-md rounded-xl bg-card/95 px-3 py-2 text-xs font-bold shadow-sm">
@@ -857,7 +884,30 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         </div>
       ) : null}
 
-      <div className="map-timeline absolute inset-x-0 bottom-0 z-20 border-t border-card-border bg-card/95 px-3 pt-2 backdrop-blur-sm">
+      <div className="map-timeline absolute inset-x-0 bottom-0 z-20 border-t border-card-border bg-card/95 px-3 pt-1.5 backdrop-blur-sm md:pt-2">
+        {/* Leyenda horizontal delgada (celular), encima de la línea de tiempo */}
+        <div className="mb-1.5 md:hidden" aria-label={`Escala ${MAP_UNIT[variable]}`}>
+          <div className="flex items-center justify-between text-[11px] font-extrabold tabular-nums leading-none text-ink">
+            <span>{MAP_LEGEND_ENDS[variable].bottom}</span>
+            <span className="font-bold text-ink-soft">{MAP_UNIT[variable]}</span>
+            <span>{MAP_LEGEND_ENDS[variable].top}</span>
+          </div>
+          <div
+            className="mt-1 h-[10px] w-full rounded-full border border-card-border"
+            style={{
+              background: `linear-gradient(to right, ${legend
+                .map((v) => {
+                  const [r, g, b] = colorFor(variable, v, range.min, range.max);
+                  return `rgb(${r},${g},${b})`;
+                })
+                .join(",")})`,
+            }}
+          />
+          <div className="mt-0.5 flex justify-between text-[11px] font-extrabold tabular-nums leading-none text-ink">
+            <span>{Math.round(range.min)}</span>
+            <span>{Math.round(range.max)}</span>
+          </div>
+        </div>
         <div className="mb-1 flex items-center justify-between gap-2 text-[11px] font-extrabold text-ink-soft">
           {dayMarks.map((m) => (
             <button key={m.i} type="button" className="hover:text-brand-green-900" onClick={() => { setPlaying(false); setHour(m.i); }}>
@@ -934,7 +984,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
             </span>
           </label>
         </div>
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="mt-1.5 flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-none md:mt-2 md:flex-wrap md:overflow-visible">
           {[
             { label: "Ahora", go: jumpNow },
             {
@@ -966,7 +1016,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
             <button
               key={btn.label}
               type="button"
-              className="rounded-full border border-card-border bg-card px-2.5 py-1 text-[10px] font-extrabold text-ink"
+              className="shrink-0 rounded-full border border-card-border bg-card px-2.5 py-1 text-[10px] font-extrabold text-ink"
               onClick={btn.go}
             >
               {btn.label}

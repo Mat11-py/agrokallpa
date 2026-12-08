@@ -3,13 +3,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { FarmPicker } from "@/components/farm-picker";
 import { useFarm } from "@/components/farm-provider";
 import { Onboarding } from "@/components/onboarding";
 import { IconBulb, IconCalendar, IconHome, IconMap, IconUser } from "@/components/nav-icons";
 import { getCrop } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
-import { formatUpdatedFarmer } from "@/lib/format";
+import { formatUpdatedFarmer, isStaleUpdate } from "@/lib/format";
 
 const NAV = [
   { href: "/", label: "Mi chacra", short: "Chacra", icon: IconHome },
@@ -24,7 +25,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { bundle, districtId, cropId, setPickerOpen } = useFarm();
   const district = getDistrict(districtId);
   const crop = getCrop(cropId);
-  const updated = formatUpdatedFarmer(bundle.run.created_at);
+  const createdAt = bundle.run.created_at;
+  const [nowMs, setNowMs] = useState(() => Date.parse(createdAt));
+  useEffect(() => {
+    const tick = () => setNowMs(Date.now());
+    tick();
+    const id = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const updated = formatUpdatedFarmer(createdAt, nowMs);
+  const stale = isStaleUpdate(createdAt, nowMs);
 
   function isActive(href: string) {
     if (href === "/") return pathname === "/";
@@ -39,6 +49,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
         <p className="mt-3 shrink-0 text-sm leading-snug text-ink-soft">El clima de tu chacra, noche a noche</p>
         <p className="mt-2 shrink-0 text-xs font-semibold text-ink-soft">{updated}</p>
+        {stale ? (
+          <p className="mt-1 shrink-0 text-[11px] font-semibold leading-snug text-ink-soft/90">
+            Mostramos la última actualización disponible
+          </p>
+        ) : null}
         <nav className="mt-6 flex min-h-0 flex-1 flex-col gap-1" aria-label="Secciones">
           {NAV.map((item) => {
             const Icon = item.icon;
@@ -67,6 +82,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div>
               <Image src="/brand/logo-agrokallpa.png" alt="AgroKallpa" width={2172} height={724} className="h-8 w-auto object-contain" priority />
               <p className="mt-1 text-xs font-semibold text-ink-soft">{updated}</p>
+              {stale ? (
+                <p className="mt-0.5 text-[10px] font-semibold leading-snug text-ink-soft/90">
+                  Mostramos la última actualización disponible
+                </p>
+              ) : null}
             </div>
             <button type="button" className="rounded-xl bg-brand-lime-soft px-3 py-2 text-left text-xs font-extrabold text-brand-green-900" onClick={() => setPickerOpen(true)}>
               <span className="block">{district.name}</span>

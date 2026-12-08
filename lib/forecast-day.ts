@@ -102,13 +102,17 @@ export function buildDayWindows(rows: ForecastHour[], nowMs: number): DayWindow[
   return out;
 }
 
-/** Si el pronóstico ya no cubre la hora real, usamos la hora de corrida (datos de demostración). */
-export function pickNowMs(rows: ForecastHour[], runIso: string, realNowMs: number) {
-  const runMs = Date.parse(runIso);
-  if (!rows.length) return runMs;
+/**
+ * Ancla “ahora” a la hora actual (America/Lima vía epoch), redondeada a la hora.
+ * No vuelve al inicio de la corrida: si el pronóstico ya pasó, usa la última hora disponible.
+ */
+export function pickNowMs(rows: ForecastHour[], _runIso: string, realNowMs: number) {
+  const floored = Math.floor(realNowMs / HOUR_MS) * HOUR_MS;
+  if (!rows.length) return floored;
   let last = -Infinity;
   for (const h of rows) last = Math.max(last, Date.parse(h.valid_utc));
-  return Math.floor(realNowMs / HOUR_MS) * HOUR_MS <= last ? realNowMs : runMs;
+  if (floored <= last) return floored;
+  return Math.floor(last / HOUR_MS) * HOUR_MS;
 }
 
 // ---------------------------------------------------------------------------

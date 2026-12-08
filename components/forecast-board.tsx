@@ -34,8 +34,6 @@ import { SEMAFORO_LABEL } from "@/lib/glossary";
 import { peruHour } from "@/lib/time";
 import type { ForecastHour, Level } from "@/lib/types";
 
-const HOUR_MS = 3_600_000;
-
 const DOT_BG: Record<Level, string> = {
   verde: "bg-semaforo-verde",
   amarillo: "bg-semaforo-ambar",
@@ -543,10 +541,10 @@ export function ForecastBoard() {
     [bundle.forecasts, district.id],
   );
 
-  // "Ahora": hora real si el pronóstico la cubre; si no, la hora de la corrida (datos de demo).
-  const [nowMs, setNowMs] = useState(() => Math.floor(Date.parse(runIso) / HOUR_MS) * HOUR_MS);
+  // "Ahora": hora actual (Lima). Descarta horas pasadas en la ventana “Hoy y esta noche”.
+  const [nowMs, setNowMs] = useState(() => pickNowMs(rows, runIso, Date.now()));
   useEffect(() => {
-    const tick = () => setNowMs(Math.floor(pickNowMs(rows, runIso, Date.now()) / HOUR_MS) * HOUR_MS);
+    const tick = () => setNowMs(pickNowMs(rows, runIso, Date.now()));
     tick();
     const id = window.setInterval(tick, 60_000);
     return () => window.clearInterval(id);
