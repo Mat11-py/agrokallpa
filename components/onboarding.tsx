@@ -71,7 +71,7 @@ export function Onboarding() {
           {step === 1 ? (
             <DistrictChooser selectedId={districtId} onSelect={setDistrictId} fill />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {CROPS.map((item) => {
                 const Art = cropArtFor(item.id);
                 return (
@@ -79,15 +79,15 @@ export function Onboarding() {
                     key={item.id}
                     selected={item.id === cropId}
                     onSelect={() => setCropId(item.id)}
-                    className="min-h-[8.5rem] p-4"
+                    className="flex h-full min-h-[14rem] flex-col overflow-hidden p-0"
                   >
-                    <div className="flex items-start gap-3 pr-4">
-                      <Art className="h-14 w-14 shrink-0" />
-                      <span className="min-w-0">
-                        <span className="block text-lg font-extrabold">{item.name}</span>
-                        <span className="mt-1 block text-sm font-semibold text-ink-soft">{item.blurb}</span>
-                      </span>
-                    </div>
+                    <span className="flex h-[7.5rem] w-full items-center justify-center bg-brand-lime-soft/40">
+                      <Art className="h-[7.5rem] w-[7.5rem]" />
+                    </span>
+                    <span className="flex flex-1 flex-col justify-center px-3 py-3 text-left">
+                      <span className="block text-base font-extrabold leading-snug">{item.name}</span>
+                      <span className="mt-1 block text-sm font-semibold text-ink-soft">{item.blurb}</span>
+                    </span>
                   </FarmOption>
                 );
               })}

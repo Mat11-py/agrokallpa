@@ -86,7 +86,7 @@ export function ShareButton({
 
   const btnClass =
     variant === "row"
-      ? "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#00540C] bg-white px-2 text-sm font-extrabold text-[#00540C]"
+      ? "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0078CC] px-2 text-sm font-extrabold text-white transition-[filter] hover:brightness-[0.92]"
       : variant === "chip"
         ? "inline-flex min-h-9 items-center gap-1.5 rounded-full border border-card-border px-3 text-xs font-extrabold text-brand-green-900"
         : "inline-flex h-11 w-11 items-center justify-center rounded-xl border border-card-border text-brand-green-900";
@@ -101,7 +101,7 @@ export function ShareButton({
         aria-controls={menuId}
         onClick={() => void onShare()}
       >
-        <ShareIcon className={`h-5 w-5 ${variant === "row" ? "text-[#00540C]" : ""}`} />
+        <ShareIcon className={`h-5 w-5 ${variant === "row" ? "text-white" : ""}`} />
         {variant === "row" ? <span>Compartir</span> : null}
         {variant === "chip" ? <span>Compartir</span> : null}
       </button>

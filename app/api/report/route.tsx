@@ -11,7 +11,7 @@ import {
   riskOf,
   summarizeWindow,
 } from "@/lib/forecast-day";
-import { formatHourAmPm, formatTempC, rainPercent } from "@/lib/format";
+import { formatHourAmPm, formatPercent, formatTempC, rainPercent } from "@/lib/format";
 import { SEMAFORO_LABEL } from "@/lib/glossary";
 import { loadLatestConsult } from "@/lib/load-consult";
 import { ReportPdfDocument } from "@/lib/report-pdf";
@@ -72,7 +72,7 @@ export async function GET(request: Request) {
       name: w.name,
       tMin: formatTempC(summary.tMin),
       tMax: formatTempC(summary.tMax),
-      rain: `${summary.rainMax} %`,
+      rain: formatPercent(summary.rainMax),
       risk: SEMAFORO_LABEL[summary.risk],
     };
   });
@@ -95,7 +95,13 @@ export async function GET(request: Request) {
   const rainBand = rainWindow(today);
   let rainPhrase = "Sin franja clara de lluvia probable hoy.";
   if (rainBand) {
-    rainPhrase = `Lluvia más probable entre ${formatHourAmPm(today[rainBand.start].valid_utc)} y ${formatHourAmPm(today[rainBand.end].valid_utc)} (${rainPercent(today[rainBand.peak].precip_prob)} %).`;
+    const startH = formatHourAmPm(today[rainBand.start].valid_utc);
+    const endH = formatHourAmPm(today[rainBand.end].valid_utc);
+    const pct = formatPercent(rainPercent(today[rainBand.peak].precip_prob));
+    rainPhrase =
+      rainBand.start === rainBand.end
+        ? `Lluvia más probable a las ${startH} (${pct}).`
+        : `Lluvia más probable entre ${startH} y ${endH} (${pct}).`;
   }
 
   const buffer = await renderToBuffer(

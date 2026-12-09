@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FarmPicker } from "@/components/farm-picker";
 import { useFarm } from "@/components/farm-provider";
 import { Onboarding } from "@/components/onboarding";
@@ -28,13 +28,16 @@ const NAV_MOBILE = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { bundle, districtId, cropId, setPickerOpen } = useFarm();
+  const { bundle, districtId, cropId, setPickerOpen, restartSession } = useFarm();
   const district = getDistrict(districtId);
   const crop = getCrop(cropId);
   const createdAt = bundle.run.created_at;
   const [nowMs, setNowMs] = useState(() => Date.parse(createdAt));
   const [nickname, setNickname] = useState<string | null>(null);
   const [linked, setLinked] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuId = useId();
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const tick = () => setNowMs(Date.now());
@@ -56,6 +59,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       });
   }, [pathname]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onDoc(e: MouseEvent) {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
   const updated = formatUpdatedFarmer(createdAt, nowMs);
   const updatedShort = formatUpdatedShort(createdAt, nowMs);
   const stale = isStaleUpdate(createdAt, nowMs);
@@ -74,24 +93,71 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Link href="/" className="flex shrink-0 items-center gap-2">
           <Image src="/brand/logo-agrokallpa.png" alt="AgroKallpa" width={2172} height={724} className="h-10 w-auto object-contain" priority />
         </Link>
-        <Link
-          href={profileHref}
-          className="mt-4 flex shrink-0 items-center gap-3 rounded-xl border border-card-border px-3 py-2.5 transition-colors hover:bg-brand-lime-soft"
-          aria-current={pathname.startsWith("/mi-cuenta") ? "page" : undefined}
-        >
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-green-900 text-sm font-extrabold text-white">
-            {initial}
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-extrabold">{nickname || "Tu perfil"}</span>
-            <span className="mt-0.5 block truncate text-xs font-semibold text-ink-soft">
-              {district.name} · {crop.name}
+        <div ref={menuRef} className="relative mt-4 shrink-0">
+          <button
+            type="button"
+            className="flex w-full items-center gap-3 rounded-xl border border-card-border px-3 py-2.5 text-left transition-colors hover:bg-brand-lime-soft"
+            aria-expanded={menuOpen}
+            aria-controls={menuId}
+            aria-current={pathname.startsWith("/mi-cuenta") ? "page" : undefined}
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-green-900 text-sm font-extrabold text-white">
+              {initial}
             </span>
-            <span className="mt-0.5 block text-xs font-semibold text-ink-soft">
-              {linked ? "🟢 Telegram conectado" : "Telegram sin conectar"}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-extrabold">{nickname || "Tu perfil"}</span>
+              <span className="mt-0.5 block truncate text-xs font-semibold text-ink-soft">
+                {district.name} · {crop.name}
+              </span>
+              <span className="mt-0.5 block text-xs font-semibold text-ink-soft">
+                {linked ? "🟢 Telegram conectado" : "Telegram sin conectar"}
+              </span>
             </span>
-          </span>
-        </Link>
+            <span className="text-ink-soft" aria-hidden>
+              ▾
+            </span>
+          </button>
+          {menuOpen ? (
+            <div
+              id={menuId}
+              role="menu"
+              className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-card-border bg-card shadow-[var(--shadow-card)]"
+            >
+              <Link
+                role="menuitem"
+                href={profileHref}
+                className="block px-3 py-2.5 text-sm font-extrabold hover:bg-brand-lime-soft"
+                onClick={() => setMenuOpen(false)}
+              >
+                Mi cuenta
+              </Link>
+              <button
+                type="button"
+                role="menuitem"
+                className="block w-full px-3 py-2.5 text-left text-sm font-extrabold hover:bg-brand-lime-soft"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setPickerOpen(true);
+                }}
+              >
+                Cambiar chacra
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="block w-full px-3 py-2.5 text-left text-sm font-extrabold text-brand-green-900 hover:bg-brand-lime-soft"
+                onClick={async () => {
+                  setMenuOpen(false);
+                  if (linked) await fetch("/api/account", { method: "DELETE" });
+                  restartSession();
+                }}
+              >
+                Empezar de nuevo
+              </button>
+            </div>
+          ) : null}
+        </div>
         <p className="mt-3 shrink-0 text-sm leading-snug text-ink-soft">El clima de tu chacra, noche a noche</p>
         <p className="mt-2 shrink-0 text-xs font-semibold text-ink-soft">{updated}</p>
         {stale ? (

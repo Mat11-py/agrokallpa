@@ -1,16 +1,24 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { AlertsModal } from "@/components/alerts-modal";
 import { cropArtFor } from "@/components/crop-art";
 import { useFarm } from "@/components/farm-provider";
 import { clearAlertDraft, readAlertDraft } from "@/lib/alert-draft";
-import { clampAlertRules, formatHoraPedido, recommendedRules, type AlertRulesTemplate } from "@/lib/alert-rules";
+import { clampAlertRules, recommendedRules, type AlertRulesTemplate } from "@/lib/alert-rules";
 import { getCrop, type CropId } from "@/lib/crops";
-import { getDistrict } from "@/lib/districts";
+import { getDistrict, ZONE_LABEL } from "@/lib/districts";
 import { formatMeters } from "@/lib/format";
 import { writeFarmSelection, writeLocalNickname } from "@/lib/farm-storage";
+
+const DistrictGridMap = dynamic(
+  () => import("@/components/district-grid-map").then((m) => m.DistrictGridMap),
+  {
+    ssr: false,
+    loading: () => <div className="skeleton h-[280px] w-full rounded-xl" aria-label="Cargando mapa" />,
+  },
+);
 
 const BOT = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "AgroKallpaBot";
 const LINK_MS = 10 * 60 * 1000;
@@ -23,19 +31,15 @@ function formatRemain(ms: number) {
 }
 
 export function AccountBoard() {
-  const { districtId, cropId, bundle, setFarm, setPickerOpen, restartSession } = useFarm();
+  const { districtId, cropId, setFarm, setPickerOpen, restartSession } = useFarm();
   const district = getDistrict(districtId);
   const crop = getCrop(cropId);
   const Art = cropArtFor(crop.id);
-  const semaforo = bundle.semaforos.find((r) => r.district_id === district.id && r.crop_id === crop.id);
-  const hours = bundle.forecasts.filter((r) => r.district_id === district.id).slice(0, 24);
 
   const [linked, setLinked] = useState(false);
   const [nickname, setNickname] = useState("");
   const [mode, setMode] = useState<"recomendado" | "personalizado">("recomendado");
   const [rules, setRules] = useState<AlertRulesTemplate>(recommendedRules());
-  const [configured, setConfigured] = useState(false);
-  const [alertsOpen, setAlertsOpen] = useState(false);
   const [status, setStatus] = useState("");
   const [linking, setLinking] = useState(false);
   const [linkUrl, setLinkUrl] = useState<string | null>(null);
@@ -116,7 +120,6 @@ export function AccountBoard() {
           }
           const p = json.account.prefs;
           if (p) {
-            setConfigured(true);
             setMode(p.mode);
             if (p.rules) {
               try {
@@ -128,7 +131,6 @@ export function AccountBoard() {
           }
           const draft = readAlertDraft();
           if (draft) {
-            setConfigured(true);
             setMode(draft.mode);
             setRules(draft.rules);
             if (draft.nickname) setNickname(draft.nickname);
@@ -137,12 +139,9 @@ export function AccountBoard() {
         } else {
           const draft = readAlertDraft();
           if (draft) {
-            setConfigured(true);
             setMode(draft.mode);
             setRules(draft.rules);
             if (draft.nickname) setNickname(draft.nickname);
-          } else {
-            setConfigured(false);
           }
         }
       })
@@ -233,7 +232,6 @@ export function AccountBoard() {
           setStatus("");
           const draft = readAlertDraft();
           if (draft) {
-            setConfigured(true);
             setMode(draft.mode);
             setRules(draft.rules);
             if (draft.nickname) setNickname(draft.nickname);
@@ -304,205 +302,150 @@ export function AccountBoard() {
     }
   }
 
-  const avisosSummary = (() => {
-    if (!configured && !linked) return { text: "Sin configurar", tone: "muted" as const };
-    if (configured && !linked) {
-      return {
-        text: `Configurados · falta conectar Telegram · Resumen a las ${formatHoraPedido(rules.resumen.hora)} · ${mode === "recomendado" ? "Recomendado" : "Personalizado"}`,
-        tone: "amber" as const,
-      };
-    }
-    return {
-      text: `🟢 Activos · Resumen a las ${formatHoraPedido(rules.resumen.hora)} · ${mode === "recomendado" ? "Recomendado" : "Personalizado"}`,
-      tone: "ok" as const,
-    };
-  })();
+  async function startOver() {
+    if (linked) await fetch("/api/account", { method: "DELETE" });
+    clearAlertDraft();
+    setLinked(false);
+    setNickname("");
+    setMode("recomendado");
+    setRules(recommendedRules());
+    restartSession();
+  }
 
   return (
-    <main id="contenido" className="mx-auto w-full max-w-3xl px-4 py-5 sm:py-8">
-      <h1 className="sr-only">Mi cuenta</h1>
+    <main id="contenido" className="mx-auto w-full max-w-[1200px] px-4 py-5 sm:py-8">
+      <h1 className="text-2xl font-extrabold tracking-tight">Mi cuenta</h1>
+      <p className="mt-1 text-sm text-ink-soft">Tu perfil y tu chacra. Sin teléfono ni contraseña.</p>
 
-      <section className="card flex items-center gap-4 p-4 sm:p-5">
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand-green-900 text-xl font-extrabold text-white">
-          {initial}
-        </span>
-        <div className="min-w-0 flex-1">
-          <label className="block text-xs font-extrabold uppercase tracking-wide text-ink-soft">
-            Apodo
-            <input
-              className="mt-1 w-full rounded-xl border border-card-border bg-cream px-3 py-2 text-base font-extrabold text-ink"
-              value={nickname}
-              placeholder="Don Eladio"
-              onChange={(e) => setNickname(e.target.value)}
-              onBlur={() => void saveNickname()}
-            />
-          </label>
-          <p className="mt-1 text-sm font-semibold text-ink-soft">
-            {district.name} · {crop.name}
-          </p>
-        </div>
-        <Art className="hidden h-16 w-16 shrink-0 sm:block" />
-      </section>
+      <div className="mt-5 grid gap-4 lg:grid-cols-2 lg:items-start">
+        <section className="card flex flex-col gap-4 p-5 sm:p-6">
+          <div className="flex flex-col items-center text-center sm:items-start sm:text-left">
+            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-brand-green-900 text-2xl font-extrabold text-white">
+              {initial}
+            </span>
+            <label className="mt-4 w-full text-xs font-extrabold uppercase tracking-wide text-ink-soft">
+              Apodo
+              <input
+                className="mt-1 w-full rounded-xl border border-card-border bg-cream px-3 py-2 text-base font-extrabold text-ink"
+                value={nickname}
+                placeholder="Don Eladio"
+                onChange={(e) => setNickname(e.target.value)}
+                onBlur={() => void saveNickname()}
+              />
+            </label>
+          </div>
 
-      <section className="card mt-4 p-4">
-        <h2 className="text-sm font-extrabold">Tu chacra</h2>
-        <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-          <div>
-            <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">Distrito</dt>
-            <dd className="font-extrabold">{district.name}</dd>
-          </div>
-          <div>
-            <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">Cultivo</dt>
-            <dd className="font-extrabold">{crop.name}</dd>
-          </div>
-          <div>
-            <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">Altitud</dt>
-            <dd className="font-extrabold">{formatMeters(district.elevationM)}</dd>
-          </div>
-        </dl>
-        <button
-          type="button"
-          className="mt-4 w-full rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
-          onClick={() => setPickerOpen(true)}
-        >
-          Cambiar
-        </button>
-      </section>
-
-      <section className="card mt-4 p-4">
-        <h2 className="text-sm font-extrabold">Tus avisos</h2>
-        <p
-          className={`mt-3 text-sm font-semibold ${
-            avisosSummary.tone === "amber"
-              ? "text-[#7a5a00]"
-              : avisosSummary.tone === "ok"
-                ? "text-ink"
-                : "text-ink-soft"
-          }`}
-        >
-          {avisosSummary.text}
-        </p>
-        <button
-          type="button"
-          className="mt-3 w-full rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
-          onClick={() => setAlertsOpen(true)}
-        >
-          Editar avisos
-        </button>
-        <p className="mt-3 text-sm font-semibold text-ink-soft">
-          {linked ? (
-            <>
-              Telegram: Conectado como {nickname || "Telegram"} ·{" "}
-              <button
-                type="button"
-                className="font-extrabold text-brand-green-900 underline"
-                onClick={async () => {
-                  await fetch("/api/account/logout", { method: "POST" });
-                  setLinked(false);
-                }}
-              >
-                Desconectar
-              </button>
-            </>
-          ) : (
-            <>
-              Telegram: sin conectar ·{" "}
-              <button
-                type="button"
-                className="font-extrabold text-brand-green-900 underline"
-                disabled={linking}
-                onClick={() => void connectLink(!desktop)}
-              >
-                {linking ? "Esperando…" : "Conectar"}
-              </button>
-            </>
-          )}
-        </p>
-        {linking ? (
-          <div className="mt-3 rounded-xl border border-card-border bg-cream p-3">
-            {linkUrl && desktop ? (
-              <>
-                <p className="text-sm font-extrabold text-ink">Escanéalo con tu celular</p>
-                {qrDataUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={qrDataUrl}
-                    alt="Código QR para conectar Telegram"
-                    className="mx-auto mt-3 h-[200px] w-[200px] rounded-lg bg-white p-2"
-                    width={200}
-                    height={200}
-                  />
-                ) : (
-                  <div className="skeleton mx-auto mt-3 h-[200px] w-[200px] rounded-lg" aria-label="Generando QR" />
-                )}
-                <a
-                  href={`tg://resolve?domain=${BOT}&start=link_${linkCode ?? ""}`}
-                  className="mt-3 inline-flex min-h-10 items-center justify-center rounded-xl border border-card-border px-3 text-sm font-extrabold text-brand-green-900"
+          <div className="rounded-xl border border-card-border bg-cream/60 px-3 py-3 text-sm font-semibold text-ink-soft">
+            {linked ? (
+              <p>
+                Telegram: Conectado como {nickname || "Telegram"} ·{" "}
+                <button
+                  type="button"
+                  className="font-extrabold text-brand-green-900 underline"
+                  onClick={async () => {
+                    await fetch("/api/account/logout", { method: "POST" });
+                    setLinked(false);
+                  }}
                 >
-                  Abrir Telegram Desktop
-                </a>
-              </>
+                  Desconectar
+                </button>
+              </p>
             ) : (
-              <p className="text-sm font-semibold text-ink-soft">Abre Telegram y confirma la conexión.</p>
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  className="telegram-connect w-full disabled:opacity-60"
+                  disabled={linking}
+                  onClick={() => void connectLink(!desktop)}
+                >
+                  {linking ? "Esperando Telegram…" : "Conectar con Telegram"}
+                </button>
+                {linking ? (
+                  <div className="rounded-xl border border-card-border bg-card p-3">
+                    {linkUrl && desktop ? (
+                      <>
+                        <p className="text-sm font-extrabold text-ink">Escanéalo con tu celular</p>
+                        {qrDataUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={qrDataUrl}
+                            alt="Código QR para conectar Telegram"
+                            className="mx-auto mt-3 h-[200px] w-[200px] rounded-lg bg-white p-2"
+                            width={200}
+                            height={200}
+                          />
+                        ) : (
+                          <div className="skeleton mx-auto mt-3 h-[200px] w-[200px] rounded-lg" aria-label="Generando QR" />
+                        )}
+                        <a
+                          href={`tg://resolve?domain=${BOT}&start=link_${linkCode ?? ""}`}
+                          className="mt-3 inline-flex min-h-10 w-full items-center justify-center rounded-xl border border-card-border px-3 text-sm font-extrabold text-brand-green-900"
+                        >
+                          Abrir Telegram Desktop
+                        </a>
+                      </>
+                    ) : (
+                      <p className="text-sm font-semibold text-ink-soft">Abre Telegram y confirma la conexión.</p>
+                    )}
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <p className="text-sm font-extrabold text-ink">Quedan {formatRemain(remainMs)}</p>
+                      <button
+                        type="button"
+                        className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
+                        onClick={cancelLink}
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             )}
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <p className="text-sm font-extrabold text-ink">Quedan {formatRemain(remainMs)}</p>
-              <button
-                type="button"
-                className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
-                onClick={cancelLink}
-              >
-                Cancelar
-              </button>
+            {status ? <p className="mt-2 text-sm font-semibold text-ink-soft">{status}</p> : null}
+          </div>
+
+          <p className="text-xs leading-relaxed text-ink-soft">
+            Guardamos solo el id de Telegram, el apodo y la chacra. No pedimos número de teléfono ni correo.
+          </p>
+          <button
+            type="button"
+            className="w-full rounded-xl border border-card-border px-3 py-2.5 text-sm font-extrabold text-brand-green-900 hover:bg-brand-lime-soft"
+            onClick={() => void startOver()}
+          >
+            Empezar de nuevo
+          </button>
+        </section>
+
+        <section className="card space-y-4 p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-extrabold">Tu chacra</h2>
+            <button
+              type="button"
+              className="rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
+              onClick={() => setPickerOpen(true)}
+            >
+              Cambiar
+            </button>
+          </div>
+          <DistrictGridMap
+            selectedId={district.id}
+            onSelect={(id) => {
+              setFarm(id, crop.id);
+            }}
+            className="h-[280px]"
+          />
+          <div className="flex items-center gap-4 rounded-xl border border-card-border bg-cream/50 p-4">
+            <Art className="h-[7.5rem] w-[7.5rem] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-lg font-extrabold">{crop.name}</p>
+              <p className="mt-1 text-sm font-semibold text-ink-soft">{crop.blurb}</p>
+              <p className="mt-2 text-sm font-semibold text-ink-soft">
+                {district.name} · {formatMeters(district.elevationM)} · {ZONE_LABEL[district.zone]}
+              </p>
             </div>
           </div>
-        ) : null}
-        {status ? <p className="mt-2 text-sm font-semibold text-ink-soft">{status}</p> : null}
-      </section>
-
-      <p className="mt-6 text-xs leading-relaxed text-ink-soft">
-        Guardamos solo el id de Telegram, el apodo y la chacra. No pedimos número de teléfono ni correo.{" "}
-        <button
-          type="button"
-          className="font-semibold underline underline-offset-2 hover:text-brand-green-900"
-          onClick={async () => {
-            if (linked) await fetch("/api/account", { method: "DELETE" });
-            clearAlertDraft();
-            setLinked(false);
-            setConfigured(false);
-            setNickname("");
-            setMode("recomendado");
-            setRules(recommendedRules());
-            restartSession();
-          }}
-        >
-          Empezar de nuevo
-        </button>
-      </p>
-
-      {alertsOpen ? (
-        <AlertsModal
-          open
-          onClose={() => {
-            setAlertsOpen(false);
-            const draft = readAlertDraft();
-            if (draft) {
-              setConfigured(true);
-              setMode(draft.mode);
-              setRules(draft.rules);
-            } else if (linked) {
-              setConfigured(true);
-            }
-          }}
-          districtId={district.id}
-          districtName={district.name}
-          cropId={crop.id}
-          cropName={crop.name}
-          details={semaforo?.details ?? null}
-          hours={hours}
-          onFarmChange={setFarm}
-        />
-      ) : null}
+        </section>
+      </div>
     </main>
   );
 }

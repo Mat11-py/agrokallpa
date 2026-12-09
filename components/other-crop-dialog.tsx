@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Props = {
   districtId: string;
@@ -20,6 +20,16 @@ export function OtherCropDialog({ districtId, variant = "link" }: Props) {
   function close() {
     dialogRef.current?.close();
   }
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    function onClick(e: MouseEvent) {
+      if (e.target === el) close();
+    }
+    el.addEventListener("click", onClick);
+    return () => el.removeEventListener("click", onClick);
+  }, []);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -45,12 +55,15 @@ export function OtherCropDialog({ districtId, variant = "link" }: Props) {
         <button
           type="button"
           onClick={open}
-          className="farm-option relative flex min-h-[8.5rem] flex-col items-center justify-center gap-2 p-4 text-center"
+          className="farm-option relative flex h-full min-h-[14rem] flex-col overflow-hidden p-0 text-center"
         >
-          <span className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-dashed border-card-border text-3xl font-light leading-none text-brand-green-900">
-            +
+          <span className="flex h-[7.5rem] w-full items-center justify-center bg-brand-lime-soft/50">
+            <span className="text-5xl font-light leading-none text-brand-green-900">+</span>
           </span>
-          <span className="text-base font-extrabold text-brand-green-900">Otro cultivo</span>
+          <span className="flex flex-1 flex-col items-center justify-center gap-1 px-3 py-3">
+            <span className="text-base font-extrabold text-brand-green-900">Otro cultivo</span>
+            <span className="text-sm font-semibold text-ink-soft">Sugerir para más adelante</span>
+          </span>
         </button>
       ) : (
         <button type="button" className="text-sm font-bold text-brand-green-900 underline underline-offset-4" onClick={open}>
@@ -59,7 +72,7 @@ export function OtherCropDialog({ districtId, variant = "link" }: Props) {
       )}
       <dialog
         ref={dialogRef}
-        className="w-[min(28rem,calc(100%-2rem))] rounded-2xl border-0 bg-card p-0 text-ink shadow-[var(--shadow-card)] backdrop:bg-[rgb(20_48_27_/_0.4)]"
+        className="fixed left-1/2 top-[12vh] m-0 w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 rounded-2xl border-0 bg-card p-0 text-ink shadow-[var(--shadow-card)] open:flex open:flex-col backdrop:bg-[rgb(20_48_27_/_0.45)]"
         aria-labelledby="otro-cultivo-title"
       >
         <form onSubmit={submit} className="flex flex-col gap-4 p-5">

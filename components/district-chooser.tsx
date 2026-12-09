@@ -69,16 +69,23 @@ export function DistrictChooser({ selectedId, onSelect, fill = false }: Props) {
       {groups.map((g) => (
         <div key={g.zone}>
           <p className="text-xs font-extrabold uppercase tracking-wide text-ink-soft">{g.label}</p>
-          <div className="mt-2 grid grid-cols-2 gap-2">
+          <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-3">
             {g.items.map((item) => (
               <div
                 key={item.id}
                 ref={(node) => {
                   itemRefs.current[item.id] = node;
                 }}
+                className="min-h-0"
               >
-                <FarmOption selected={item.id === selectedId} onSelect={() => onSelect(item.id)}>
-                  <span className="block pr-5 text-sm font-extrabold">{item.name}</span>
+                <FarmOption
+                  selected={item.id === selectedId}
+                  onSelect={() => onSelect(item.id)}
+                  className="flex h-full min-h-[4.75rem] flex-col justify-between p-3"
+                >
+                  <span className="block pr-4 text-sm font-extrabold leading-snug [overflow-wrap:anywhere]">
+                    {item.name}
+                  </span>
                   <span className="mt-1 block text-xs font-semibold text-ink-soft">{formatMeters(item.elevationM)}</span>
                 </FarmOption>
               </div>

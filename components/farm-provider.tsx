@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { getCrop, type CropId } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
@@ -38,12 +38,15 @@ export function FarmProvider({ bundle, children }: { bundle: ConsultBundle; chil
   const [pickerOpen, setPickerOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [hasSavedFarm, setHasSavedFarm] = useState(false);
+  /** Se pidió ?inicio=1: mientras el asistente esté abierto, no cerrarlo por d/c de la URL. */
+  const inicioHoldRef = useRef(false);
 
   useEffect(() => {
     const inicio = params.get("inicio") === "1";
     const fromUrl = params.get("d") || params.get("c");
 
     if (inicio) {
+      inicioHoldRef.current = true;
       setShowOnboarding(true);
       const saved = readFarmSelection();
       setHasSavedFarm(Boolean(saved || readOnboarded()));
@@ -58,6 +61,11 @@ export function FarmProvider({ bundle, children }: { bundle: ConsultBundle; chil
       return;
     }
 
+    // Con asistente pedido por ?inicio=1: no cerrar ni marcar onboarded al ver d/c.
+    if (inicioHoldRef.current) {
+      return;
+    }
+
     if (fromUrl) {
       const nextD = getDistrict(params.get("d") ?? undefined).id;
       const nextC = getCrop(params.get("c") ?? undefined).id;
@@ -67,6 +75,7 @@ export function FarmProvider({ bundle, children }: { bundle: ConsultBundle; chil
       writeOnboarded();
       setHasSavedFarm(true);
       setShowOnboarding(false);
+      inicioHoldRef.current = false;
       return;
     }
 
@@ -99,13 +108,22 @@ export function FarmProvider({ bundle, children }: { bundle: ConsultBundle; chil
   }
 
   function finishOnboarding(nextDistrict: string, nextCrop: CropId) {
+    inicioHoldRef.current = false;
     setFarm(nextDistrict, nextCrop);
     writeOnboarded();
     setShowOnboarding(false);
   }
 
   function dismissOnboarding() {
+    inicioHoldRef.current = false;
     setShowOnboarding(false);
+    const saved = readFarmSelection();
+    if (saved) {
+      const q = new URLSearchParams();
+      q.set("d", saved.districtId);
+      q.set("c", saved.cropId);
+      window.history.replaceState(null, "", `${pathname}?${q.toString()}`);
+    }
   }
 
   function openOnboarding() {
@@ -114,6 +132,7 @@ export function FarmProvider({ bundle, children }: { bundle: ConsultBundle; chil
 
   function restartSession() {
     clearLocalSession();
+    inicioHoldRef.current = true;
     setHasSavedFarm(false);
     setPickerOpen(false);
     setShowOnboarding(true);

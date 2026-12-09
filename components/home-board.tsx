@@ -43,10 +43,19 @@ function DropIcon({ className }: { className?: string }) {
   );
 }
 
-const ACTION_OUTLINE =
-  "inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-[#00540C] bg-white px-2 text-sm font-extrabold text-[#00540C]";
-const ACTION_TEXT =
-  "inline-flex h-12 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-extrabold text-[#00540C]";
+function MapIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M9 4 3 6.5v13L9 17l6 2.5L21 17V4l-6 2.5L9 4Z" />
+      <path d="M9 4v13M15 6.5v13" />
+    </svg>
+  );
+}
+
+const ACTION_PDF =
+  "inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#00540C] px-2 text-sm font-extrabold text-white transition-[filter] hover:brightness-[0.92]";
+const ACTION_MAP =
+  "inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#78C000] px-2 text-sm font-extrabold text-[#14301B] transition-[filter] hover:brightness-[0.92]";
 
 export function HomeBoard() {
   const { bundle, districtId, cropId, setFarm } = useFarm();
@@ -107,10 +116,15 @@ export function HomeBoard() {
     const windAvg = daylight.reduce((s, h) => s + windSpeed(h), 0) / daylight.length;
     let rainText = "Sin lluvia probable en este tramo.";
     if (band) {
-      const startH = formatHourAmPm(daylight[band.start]!.valid_utc);
-      const endH = formatHourAmPm(endOfHourIso(daylight[band.end]!.valid_utc));
+      const startIso = daylight[band.start]!.valid_utc;
+      const endIso = daylight[band.end]!.valid_utc;
+      const startH = formatHourAmPm(startIso);
+      const endH = formatHourAmPm(endOfHourIso(endIso));
       const pct = rainPercent(daylight[band.peak]!.precip_prob);
-      rainText = `Lluvia más probable entre ${startH} y ${endH} (${formatPercent(pct)}).`;
+      const sameHour = band.start === band.end;
+      rainText = sameHour
+        ? `Lluvia más probable a las ${startH} (${formatPercent(pct)}).`
+        : `Lluvia más probable entre ${startH} y ${endH} (${formatPercent(pct)}).`;
     } else {
       let peak = daylight[0]!;
       for (const h of daylight) {
@@ -332,10 +346,10 @@ export function HomeBoard() {
       <div className="mt-6 grid grid-cols-2 gap-2 lg:grid-cols-4">
         <button
           type="button"
-          className="inline-flex h-12 items-center justify-center rounded-xl bg-[#FC8400] px-3 text-sm font-extrabold text-white"
+          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#FC8400] px-2 text-sm font-extrabold text-white transition-[filter] hover:brightness-[0.92]"
           onClick={() => setAlertsOpen(true)}
         >
-          {linked ? "🟢 Avisos activos · Editar" : "Recibir avisos en Telegram"}
+          {linked ? "🟢 Avisos · Editar" : "Recibir avisos"}
         </button>
         <ShareButton
           variant="row"
@@ -347,13 +361,13 @@ export function HomeBoard() {
           cropName={crop.name}
           phrase={phrase}
         />
-        <a className={ACTION_OUTLINE} href={`/api/report?d=${district.id}&c=${crop.id}`} aria-label="Descargar PDF">
+        <a className={ACTION_PDF} href={`/api/report?d=${district.id}&c=${crop.id}`} aria-label="Descargar PDF">
           <PdfIcon className="h-5 w-5 shrink-0" />
           <span>PDF</span>
         </a>
-        <Link href={`/mapa?d=${districtId}&c=${cropId}`} className={ACTION_TEXT}>
+        <Link href={`/mapa?d=${districtId}&c=${cropId}`} className={ACTION_MAP}>
+          <MapIcon className="h-5 w-5 shrink-0" />
           <span>Ver mapa</span>
-          <span aria-hidden>→</span>
         </Link>
       </div>
 
