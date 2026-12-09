@@ -193,9 +193,6 @@ export function HomeBoard() {
         <CordilleraBg className="pointer-events-none absolute inset-x-0 bottom-0 h-28 w-full opacity-80" />
         <div className="relative flex flex-wrap items-start justify-between gap-3 sm:gap-4">
           <div className="min-w-0 max-w-2xl flex-1">
-            {nickname ? (
-              <p className="mb-2 text-sm font-extrabold text-brand-green-900">Hola, {nickname}</p>
-            ) : null}
             <p className={`level-chip level-${top}`}>
               <LevelIcon level={top} className="h-5 w-5" />
               {SEMAFORO_LABEL[top]}
