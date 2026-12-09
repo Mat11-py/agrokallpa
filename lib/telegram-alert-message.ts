@@ -91,8 +91,12 @@ export function buildTelegramAlertMessage(opts: {
     );
   }
   if (want.has("hongo") || rules.rules.length === 0) {
+    const streak =
+      details.s2.streak_hours === 1
+        ? "1 hora seguida"
+        : `${details.s2.streak_hours} horas seguidas`;
     lines.push(
-      `🍄 ${details.s2.pathogen}: ${SEMAFORO_LABEL[details.s2.level]} — ${details.s2.streak_hours} horas húmedas seguidas`,
+      `🍄 ${details.s2.pathogen}: ${SEMAFORO_LABEL[details.s2.level]} — ${streak} de humedad`,
     );
   }
   if (want.has("lluvia") && opts.hours?.length) {

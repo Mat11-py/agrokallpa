@@ -154,7 +154,7 @@ export function HomeBoard() {
   const details = semaforo?.details ?? null;
   const short = CROP_THRESHOLDS[crop.id].shortName;
   const main = details
-    ? mainRiskCard(district.name, details, todayHours, short)
+    ? mainRiskCard(district.name, details, todayHours, short, nowMs)
     : { kind: "tranquilo" as const, level: "verde" as const, phrase: "" };
   const rainInfo = rainInfoToday(todayHours);
   const top = main.level;
@@ -178,7 +178,9 @@ export function HomeBoard() {
   const frostMarkTemp = details.s1.t_min_2m;
   const phrase = main.phrase;
   const frostPhrase = `Helada: ${SEMAFORO_LABEL[details.s1.level]} · ${formatTempC(details.s1.t_min_2m)} a las ${formatHourAmPm(details.s1.t_min_hour_pe)}`;
-  const fungusPhrase = `${details.s2.pathogen}: ${SEMAFORO_LABEL[details.s2.level]} · ${details.s2.streak_hours === 1 ? "1 hora" : `${details.s2.streak_hours} horas`} de humedad`;
+  const fungusPhrase = `${details.s2.pathogen}: ${SEMAFORO_LABEL[details.s2.level]} · ${
+    details.s2.streak_hours === 1 ? "1 hora seguida" : `${details.s2.streak_hours} horas seguidas`
+  } de humedad`;
 
   const HeroIcon = main.kind === "hongo" ? IconLeaf : IconFrost;
 

@@ -31,7 +31,9 @@ GROQ_SYSTEM = (
     "Cierra solo con: 'Más info: agrokallpa.vercel.app'. "
     "No escribas 'Umbrales referenciales' ni 'Etiquetas:'."
 )
-NUMBER_RE = re.compile(r"-?\d+(?:[.,]\d+)?")
+NBSP = "\u00a0"
+MINUS = "\u2212"
+NUMBER_RE = re.compile(r"[-\u2212]?\d+(?:[.,]\d+)?")
 DISTRICTS_PATH = Path(__file__).resolve().parent / "config" / "districts.json"
 
 
@@ -41,6 +43,38 @@ def log(message: str) -> None:
 
 def highest_level(s1: str, s2: str) -> str:
     return s1 if RANK[s1] >= RANK[s2] else s2
+
+
+def format_temp_c(value: float) -> str:
+    n = round(float(value))
+    if n < 0:
+        return f"{MINUS}{abs(n)}{NBSP}°C"
+    return f"{n}{NBSP}°C"
+
+
+def format_hour_ampm(hhmm: str) -> str:
+    """Misma forma que la web: '5 a. m.' / '6:30 p. m.'."""
+    text = str(hhmm).strip()
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", text)
+    if m:
+        hour, minute = int(m.group(1)), int(m.group(2))
+    elif re.fullmatch(r"\d{1,2}", text):
+        hour, minute = int(text), 0
+    else:
+        return text
+    hour = hour % 24
+    suffix = "a. m." if hour < 12 else "p. m."
+    hour12 = hour % 12 or 12
+    if minute == 0:
+        return f"{hour12}{NBSP}{suffix}"
+    return f"{hour12}:{minute:02d}{NBSP}{suffix}"
+
+
+def format_hours_seguidas(n: int | float) -> str:
+    v = int(round(float(n)))
+    if v == 1:
+        return f"1{NBSP}hora seguida"
+    return f"{v}{NBSP}horas seguidas"
 
 
 def _nicknames_map(sb: Any) -> dict[int, str]:
@@ -81,7 +115,7 @@ def template_message(
         if top == "amarillo"
         else "protege tu cultivo esta tarde"
     )
-    canopy = "" if s1.get("t_canopy") is None else f" (hojas {round(float(s1['t_canopy']))}\u00a0°C)"
+    canopy = "" if s1.get("t_canopy") is None else f" (hojas {format_temp_c(float(s1['t_canopy']))})"
     nick = (nickname or "").strip()
     lines = [
         *([f"Hola, {nick}."] if nick else []),
@@ -91,12 +125,12 @@ def template_message(
     ]
     if "helada" in want:
         lines.append(
-        f"❄️ Helada: {S2_WORD[s1['level']]} — lo más frío {round(float(s1['t_min_2m']))}\u00a0°C"
-        f" a las {s1['t_min_hour_pe']}{canopy}"
+            f"❄️ Helada: {S2_WORD[s1['level']]} — lo más frío {format_temp_c(float(s1['t_min_2m']))}"
+            f" a las {format_hour_ampm(str(s1['t_min_hour_pe']))}{canopy}"
         )
     if "hongo" in want:
         lines.append(
-            f"🍄 {s2['pathogen']}: {S2_WORD[s2['level']]} — {s2['streak_hours']} horas húmedas seguidas"
+            f"🍄 {s2['pathogen']}: {S2_WORD[s2['level']]} — {format_hours_seguidas(s2['streak_hours'])} de humedad"
         )
     if s2.get("rain_flag") and "lluvia" in want:
         lines.append("🌧️ Lluvia: posible en las próximas 24 horas")
@@ -115,7 +149,7 @@ def _collect_numbers(value: Any, out: list[float]) -> None:
         return
     if isinstance(value, str):
         for match in NUMBER_RE.findall(value):
-            out.append(float(match.replace(",", ".")))
+            out.append(float(match.replace(MINUS, "-").replace(",", ".")))
         return
     if isinstance(value, dict):
         for item in value.values():
@@ -138,7 +172,7 @@ def validate_alert_text(text: str, details: dict[str, Any], top: str) -> bool:
         return False
     allowed: list[float] = []
     _collect_numbers(details, allowed)
-    found = [float(m.replace(",", ".")) for m in NUMBER_RE.findall(text)]
+    found = [float(m.replace(MINUS, "-").replace(",", ".")) for m in NUMBER_RE.findall(text)]
     return all(any(abs(ok - num) <= 0.05 for ok in allowed) for num in found)
 
 

@@ -30,7 +30,7 @@ import {
   type HourRisk,
   type WindowSummary,
 } from "@/lib/forecast-day";
-import { formatHourAmPm, formatInt, formatTempC, rainPercent } from "@/lib/format";
+import { formatHourAmPm, formatInt, formatPercent, formatTempC, hourArticle, rainPercent } from "@/lib/format";
 import { SEMAFORO_LABEL } from "@/lib/glossary";
 import { peruHour } from "@/lib/time";
 import type { ForecastHour, Level } from "@/lib/types";
@@ -393,19 +393,21 @@ function WhatWillHappen({
     rainText =
       rain.start === rain.end ? (
         <>
-          Lluvia probable a las <b>{formatHourAmPm(hours[rain.start].valid_utc)}</b> (hasta {peak} %).
+          Lluvia probable a las <b>{formatHourAmPm(hours[rain.start].valid_utc)}</b> (hasta {formatPercent(peak)}).
         </>
       ) : (
         <>
-          Lluvia probable entre las <b>{formatHourAmPm(hours[rain.start].valid_utc)}</b> y las{" "}
-          <b>{formatHourAmPm(endOfHourIso(hours[rain.end].valid_utc))}</b> (hasta {peak} %).
+          Lluvia probable entre {hourArticle(hours[rain.start].valid_utc) === "la" ? "la" : "las"}{" "}
+          <b>{formatHourAmPm(hours[rain.start].valid_utc)}</b> y {hourArticle(endOfHourIso(hours[rain.end].valid_utc))}{" "}
+          <b>{formatHourAmPm(endOfHourIso(hours[rain.end].valid_utc))}</b> (hasta {formatPercent(peak)}).
         </>
       );
   } else if (summary.rainMax >= 20) {
     rainJump = summary.rainiestIdx;
     rainText = (
       <>
-        Poca chance de lluvia: {summary.rainMax} % a las <b>{formatHourAmPm(hours[summary.rainiestIdx].valid_utc)}</b>.
+        Poca chance de lluvia: {formatPercent(summary.rainMax)} a las{" "}
+        <b>{formatHourAmPm(hours[summary.rainiestIdx].valid_utc)}</b>.
       </>
     );
   } else {

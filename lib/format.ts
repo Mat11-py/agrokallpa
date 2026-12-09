@@ -15,7 +15,7 @@ export function withUnit(value: string | number, unit: string) {
 }
 
 export function formatTempC(value: number, decimals = 0) {
-  const n = decimals === 0 ? TEMP.format(Math.round(value)) : TEMP_1.format(value);
+  const n = (decimals === 0 ? TEMP.format(Math.round(value)) : TEMP_1.format(value)).replace(/-/g, "\u2212");
   return withUnit(n, "°C");
 }
 
@@ -32,7 +32,7 @@ export function formatMeters(value: number) {
 }
 
 export function formatMm(value: number, decimals = 0) {
-  const n = decimals === 0 ? TEMP.format(Math.round(value)) : TEMP_1.format(value);
+  const n = (decimals === 0 ? TEMP.format(Math.round(value)) : TEMP_1.format(value)).replace(/-/g, "\u2212");
   return withUnit(n, "mm");
 }
 
@@ -95,6 +95,38 @@ export function formatUpdatedShort(createdAt: string, nowMs: number) {
 export function formatHoursEs(n: number) {
   const v = Math.max(0, Math.round(n));
   return v === 1 ? `1${NBSP}hora` : `${TEMP.format(v)}${NBSP}horas`;
+}
+
+/** "1 hora seguida" / "6 horas seguidas". */
+export function formatHoursSeguidas(n: number) {
+  const v = Math.max(0, Math.round(n));
+  return v === 1 ? `1${NBSP}hora seguida` : `${TEMP.format(v)}${NBSP}horas seguidas`;
+}
+
+/** Artículo para horas: "la 1 a. m." / "las 7 a. m.". */
+export function hourArticle(isoOrHhMm: string): "la" | "las" {
+  const label = formatHourAmPm(isoOrHhMm).replace(NBSP, " ");
+  return /^1(\D|$)/.test(label.trim()) ? "la" : "las";
+}
+
+/** "hasta la 1 a. m." / "hasta las 3 p. m.". */
+export function hastaHour(isoOrHhMm: string) {
+  return `hasta ${hourArticle(isoOrHhMm)} ${formatHourAmPm(isoOrHhMm)}`;
+}
+
+/**
+ * Rótulo del primer día según hora Perú:
+ * 05:00–17:59 → "Hoy y esta noche"; 18:00–04:59 → "Esta noche".
+ */
+export function firstDayLabel(nowMs = Date.now()): "Hoy y esta noche" | "Esta noche" {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Lima",
+      hour: "numeric",
+      hourCycle: "h23",
+    }).formatToParts(new Date(nowMs)).find((p) => p.type === "hour")?.value ?? "12",
+  );
+  return hour >= 5 && hour < 18 ? "Hoy y esta noche" : "Esta noche";
 }
 
 /** Datos con más de 7 h: mostrar aviso discreto. */

@@ -38,12 +38,14 @@ def test_template_starts_with_highest_emoji():
     text = template_message("Huaraz", DETAILS)
     assert text.startswith("🌱")
     assert "🔴" in text
-    assert "1 °C" in text  # 0.8 redondeado
+    assert "1\u00a0°C" in text  # 0.8 redondeado + NBSP
+    assert "5\u00a0a. m." in text
+    assert "\u22121\u00a0°C" in text  # hojas −1 °C
     assert "fumig" not in text.lower()
 
 
 def test_validator_rejects_invented_number():
-    text = template_message("Huaraz", DETAILS).replace("1 °C", "9 °C", 1)
+    text = template_message("Huaraz", DETAILS).replace("1\u00a0°C", "9\u00a0°C", 1)
     assert validate_alert_text(text, DETAILS, "rojo") is False
 
 

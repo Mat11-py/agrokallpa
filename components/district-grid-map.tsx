@@ -146,6 +146,7 @@ export function DistrictGridMap({ selectedId, onSelect, className = "" }: Props)
   const selectedRef = useRef(selectedId);
   const hoverIdRef = useRef<string | null>(null);
   const readyRef = useRef(false);
+  const prevSelectedRef = useRef<string | null>(null);
   useEffect(() => {
     onSelectRef.current = onSelect;
   }, [onSelect]);
@@ -315,8 +316,9 @@ export function DistrictGridMap({ selectedId, onSelect, className = "" }: Props)
       });
 
       setSelectedCell(map, selectedRef.current);
-      const d0 = getDistrict(selectedRef.current);
-      map.flyTo({ center: [d0.lon, d0.lat], zoom: 10, duration: 800 });
+      // Vista inicial: grilla completa con los 18 puntos nombrados (sin zoom a un distrito).
+      map.fitBounds(BOUNDS, { padding: 36, duration: 0, maxZoom: 9.5 });
+      prevSelectedRef.current = selectedRef.current;
     });
 
     function syncPoints(hoverId: string | null) {
@@ -396,7 +398,11 @@ export function DistrictGridMap({ selectedId, onSelect, className = "" }: Props)
       pointsGeoJson(selectedId, hoverIdRef.current),
     );
     setSelectedCell(map, selectedId);
-    map.flyTo({ center: [d.lon, d.lat], zoom: 10, duration: 800 });
+    // Solo flyTo cuando el usuario (o la página) cambia de distrito, no en la carga inicial.
+    if (prevSelectedRef.current != null && prevSelectedRef.current !== selectedId) {
+      map.flyTo({ center: [d.lon, d.lat], zoom: 10, duration: 800 });
+    }
+    prevSelectedRef.current = selectedId;
   }, [selectedId]);
 
   return (

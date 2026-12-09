@@ -1,6 +1,6 @@
 import { CROP_THRESHOLDS } from "@/lib/crop-thresholds";
 import { getCrop, type CropId } from "@/lib/crops";
-import { formatHourAmPm, rainPercent } from "@/lib/format";
+import { firstDayLabel, hastaHour, rainPercent } from "@/lib/format";
 import { hourFlags } from "@/lib/shading";
 import { peruHour } from "@/lib/time";
 import type { ForecastHour, Level } from "@/lib/types";
@@ -34,9 +34,9 @@ export function isAtento(level: Level) {
 
 export type DayWindow = {
   id: "hoy" | "manana" | "dia3";
-  /** "Hoy y esta noche", "Mañana" o el día de la semana ("Viernes"). */
+  /** "Hoy y esta noche" / "Esta noche", "Mañana" o el día de la semana ("Viernes"). */
   name: string;
-  /** "hasta las 3 p. m." cuando el pronóstico no cubre toda la ventana. */
+  /** "hasta la 1 a. m." / "hasta las 3 p. m." cuando el pronóstico no cubre toda la ventana. */
   untilLabel: string | null;
   startMs: number;
   endMs: number;
@@ -60,7 +60,7 @@ export function weekdayNamePe(ms: number) {
 
 /**
  * Tres ventanas seguidas que cortan a las 7 a. m. (la madrugada queda con la noche que la precede):
- *  1. Hoy y esta noche: desde ahora hasta las 7 a. m. del día calendario siguiente.
+ *  1. Hoy y esta noche / Esta noche (según hora Perú): desde ahora hasta las 7 a. m. del día siguiente.
  *  2. Mañana: de 7 a. m. a 7 a. m.
  *  3. El día que sigue a Mañana, con su nombre ("Viernes").
  */
@@ -75,7 +75,7 @@ export function buildDayWindows(rows: ForecastHour[], nowMs: number): DayWindow[
     day0 + 3 * DAY_MS + seven,
   ];
   const meta: { id: DayWindow["id"]; name: string }[] = [
-    { id: "hoy", name: "Hoy y esta noche" },
+    { id: "hoy", name: firstDayLabel(nowMs) },
     { id: "manana", name: "Mañana" },
     { id: "dia3", name: weekdayNamePe(day0 + 2 * DAY_MS + 12 * HOUR_MS) },
   ];
@@ -93,7 +93,7 @@ export function buildDayWindows(rows: ForecastHour[], nowMs: number): DayWindow[
     const incomplete = lastMs + HOUR_MS < endMs;
     out.push({
       ...m,
-      untilLabel: incomplete ? `hasta las ${formatHourAmPm(hours[hours.length - 1].valid_utc)}` : null,
+      untilLabel: incomplete ? hastaHour(hours[hours.length - 1].valid_utc) : null,
       startMs,
       endMs,
       hours,
