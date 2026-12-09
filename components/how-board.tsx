@@ -905,20 +905,29 @@ export function HowBoard() {
                     a qué hora, y un enlace al detalle. Así se vería hoy para {district.name} · {crop.name}.
                   </p>
                 </div>
-                <div className="kallpa-stage mx-auto w-full max-w-[280px]">
-                  <div className="kallpa-idle">
-                    <Image
-                      src="/brand/mascota-agrokallpa.webp"
-                      alt="Kallpa, el asistente de AgroKallpa"
-                      width={720}
-                      height={900}
-                      className="mx-auto h-[220px] w-auto object-contain"
-                    />
+                <div className="relative mr-auto flex w-full max-w-[420px] items-start gap-0 pl-0">
+                  <div className="kallpa-stage relative z-10 w-[200px] shrink-0">
+                    <div className="kallpa-idle">
+                      <Image
+                        src="/brand/mascota-agrokallpa.webp"
+                        alt="Kallpa, el asistente de AgroKallpa"
+                        width={720}
+                        height={900}
+                        className="h-[220px] w-auto object-contain"
+                      />
+                    </div>
+                    <span className="kallpa-shadow" aria-hidden />
                   </div>
-                  <span className="kallpa-shadow mx-auto" aria-hidden />
-                  <p className="mt-2 text-center text-sm font-extrabold text-brand-green-900">
+                  <div
+                    className="kallpa-bubble relative z-20 mt-[4.5rem] -ml-3 max-w-[13.5rem] rounded-2xl rounded-bl-md border border-card-border bg-card px-3.5 py-3 text-sm font-extrabold leading-snug text-brand-green-900 shadow-[var(--shadow-card)]"
+                    role="note"
+                  >
+                    <span
+                      className="absolute -left-2 top-5 h-3.5 w-3.5 rotate-45 border-b border-l border-card-border bg-card"
+                      aria-hidden
+                    />
                     Kallpa te avisa cuando hay que mirar la chacra
-                  </p>
+                  </div>
                 </div>
               </div>
               <div
