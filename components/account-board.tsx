@@ -31,13 +31,14 @@ function formatRemain(ms: number) {
 }
 
 export function AccountBoard() {
-  const { districtId, cropId, setFarm, setPickerOpen, restartSession } = useFarm();
+  const { districtId, cropId, setFarm, setPickerOpen, restartSession, setNickname: setFarmNickname, nickname: farmNick } =
+    useFarm();
   const district = getDistrict(districtId);
   const crop = getCrop(cropId);
   const Art = cropArtFor(crop.id);
 
   const [linked, setLinked] = useState(false);
-  const [nickname, setNickname] = useState("");
+  const [nickname, setNickname] = useState(farmNick || "");
   const [mode, setMode] = useState<"recomendado" | "personalizado">("recomendado");
   const [rules, setRules] = useState<AlertRulesTemplate>(recommendedRules());
   const [status, setStatus] = useState("");
@@ -142,6 +143,8 @@ export function AccountBoard() {
             setMode(draft.mode);
             setRules(draft.rules);
             if (draft.nickname) setNickname(draft.nickname);
+          } else if (farmNick) {
+            setNickname(farmNick);
           }
         }
       })
@@ -282,6 +285,7 @@ export function AccountBoard() {
 
   async function saveNickname() {
     writeLocalNickname(nickname);
+    setFarmNickname(nickname);
     if (!linked) return;
     try {
       await fetch("/api/account", {

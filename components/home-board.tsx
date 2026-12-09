@@ -58,7 +58,7 @@ const ACTION_MAP =
   "inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#78C000] px-2 text-sm font-extrabold text-[#14301B] transition-[filter] hover:brightness-[0.92]";
 
 export function HomeBoard() {
-  const { bundle, districtId, cropId, setFarm } = useFarm();
+  const { bundle, districtId, cropId, setFarm, nickname, welcomeLine, clearWelcomeLine } = useFarm();
   const district = getDistrict(districtId);
   const crop = getCrop(cropId);
   const semaforo = bundle.semaforos.find((row) => row.district_id === district.id && row.crop_id === crop.id);
@@ -81,6 +81,12 @@ export function HomeBoard() {
       .then((json: { linked?: boolean }) => setLinked(Boolean(json.linked)))
       .catch(() => setLinked(false));
   }, [alertsOpen]);
+
+  useEffect(() => {
+    if (!welcomeLine) return;
+    const id = window.setTimeout(() => clearWelcomeLine(), 8000);
+    return () => window.clearTimeout(id);
+  }, [welcomeLine, clearWelcomeLine]);
 
   const windows = useMemo(() => buildDayWindows(hours, nowMs), [hours, nowMs]);
   const todayHours = windows[0]?.hours ?? [];
@@ -178,10 +184,18 @@ export function HomeBoard() {
 
   return (
     <main id="contenido" className="mx-auto w-full max-w-5xl px-4 py-5 sm:py-8">
+      {welcomeLine ? (
+        <p className="mb-3 rounded-xl border border-brand-lime-500/40 bg-brand-lime-soft px-4 py-3 text-sm font-extrabold text-brand-green-900" role="status">
+          {welcomeLine}
+        </p>
+      ) : null}
       <section className={`card relative overflow-hidden p-5 sm:p-7 hero-${top}`}>
         <CordilleraBg className="pointer-events-none absolute inset-x-0 bottom-0 h-28 w-full opacity-80" />
         <div className="relative flex flex-wrap items-start justify-between gap-3 sm:gap-4">
           <div className="min-w-0 max-w-2xl flex-1">
+            {nickname ? (
+              <p className="mb-2 text-sm font-extrabold text-brand-green-900">Hola, {nickname}</p>
+            ) : null}
             <p className={`level-chip level-${top}`}>
               <LevelIcon level={top} className="h-5 w-5" />
               {SEMAFORO_LABEL[top]}

@@ -919,3 +919,80 @@ button:disabled {
     min-height: 100%;
   }
 }
+
+/* Kallpa · paso Tu nombre (solo transform / opacity) */
+@keyframes kallpa-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes kallpa-idle {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes kallpa-celebrate {
+  0% {
+    transform: scale(1) translateY(0);
+  }
+  45% {
+    transform: scale(1.06) translateY(-12px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes kallpa-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kallpa-enter {
+  animation: kallpa-enter 600ms ease-out both;
+}
+
+.kallpa-idle {
+  animation: kallpa-idle 3s ease-in-out infinite;
+}
+
+.kallpa-celebrate {
+  animation: kallpa-celebrate 400ms ease-out both;
+}
+
+.kallpa-bubble {
+  animation: kallpa-bubble-in 280ms ease-out both;
+  animation-delay: 300ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kallpa-enter,
+  .kallpa-idle,
+  .kallpa-celebrate,
+  .kallpa-bubble {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

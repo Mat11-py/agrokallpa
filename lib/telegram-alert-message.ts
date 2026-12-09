@@ -62,6 +62,7 @@ export function buildTelegramAlertMessage(opts: {
   rules: AlertRulesTemplate;
   hours?: ForecastHour[];
   shortPhrase?: string;
+  nickname?: string | null;
 }) {
   const { details, rules, districtId, districtName } = opts;
   const top = alertTopLevel(details, rules, opts.hours);
@@ -73,7 +74,9 @@ export function buildTelegramAlertMessage(opts: {
         ? "hay que estar atento esta noche"
         : "protege tu cultivo esta tarde");
 
+  const nick = opts.nickname?.trim();
   const lines = [
+    ...(nick ? [`Hola, ${nick}.`] : []),
     `🌱 AgroKallpa · ${districtName} · ${details.crop_name}`,
     `${EMOJI[top]} ${SEMAFORO_LABEL[top]}: ${phrase}`,
     "",

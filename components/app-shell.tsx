@@ -28,12 +28,13 @@ const NAV_MOBILE = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { bundle, districtId, cropId, setPickerOpen, restartSession } = useFarm();
+  const { bundle, districtId, cropId, setPickerOpen, restartSession, nickname: farmNick, setNickname: setFarmNick } =
+    useFarm();
   const district = getDistrict(districtId);
   const crop = getCrop(cropId);
   const createdAt = bundle.run.created_at;
   const [nowMs, setNowMs] = useState(() => Date.parse(createdAt));
-  const [nickname, setNickname] = useState<string | null>(null);
+  const [nickname, setNickname] = useState<string | null>(farmNick || null);
   const [linked, setLinked] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
@@ -47,17 +48,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (farmNick) setNickname(farmNick);
+  }, [farmNick]);
+
+  useEffect(() => {
+    let cancelled = false;
     fetch("/api/account")
       .then((r) => r.json())
       .then((json: { linked?: boolean; account?: { nickname: string | null } }) => {
+        if (cancelled) return;
         setLinked(Boolean(json.linked));
-        setNickname(json.account?.nickname ?? null);
+        const fromApi = json.account?.nickname?.trim() || "";
+        if (fromApi) {
+          setNickname(fromApi);
+          setFarmNick(fromApi);
+        }
       })
       .catch(() => {
-        setLinked(false);
-        setNickname(null);
+        if (!cancelled) setLinked(false);
       });
-  }, [pathname]);
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, setFarmNick]);
 
   useEffect(() => {
     if (!menuOpen) return;

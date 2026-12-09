@@ -1,21 +1,43 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cropArtFor } from "@/components/crop-art";
 import { DistrictChooser } from "@/components/district-chooser";
 import { FarmOption } from "@/components/farm-option";
+import { KallpaNameStep } from "@/components/kallpa-name-step";
 import { OtherCropDialog } from "@/components/other-crop-dialog";
 import { useFarm } from "@/components/farm-provider";
 import { CROPS, type CropId } from "@/lib/crops";
+import { getDistrict } from "@/lib/districts";
+
+const STEPS = [
+  { n: 1 as const, label: "1 · Lugar" },
+  { n: 2 as const, label: "2 · Cultivo" },
+  { n: 3 as const, label: "3 · Tu nombre" },
+];
 
 export function Onboarding() {
-  const { showOnboarding, finishOnboarding, dismissOnboarding, hasSavedFarm } = useFarm();
-  const [step, setStep] = useState<1 | 2>(1);
+  const { showOnboarding, finishOnboarding, dismissOnboarding, hasSavedFarm, nickname: savedNick } = useFarm();
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [districtId, setDistrictId] = useState("huaraz");
   const [cropId, setCropId] = useState<CropId>("papa");
+  const [nameDraft, setNameDraft] = useState(savedNick || "");
+
+  useEffect(() => {
+    if (savedNick) setNameDraft((prev) => prev || savedNick);
+  }, [savedNick]);
 
   if (!showOnboarding) return null;
+
+  const title =
+    step === 1 ? "¿Dónde está tu chacra?" : step === 2 ? "¿Qué siembras?" : "Tu nombre";
+  const subtitle =
+    step === 1
+      ? "Elige el pueblo más cercano. Así te mostramos el clima de tu zona."
+      : step === 2
+        ? "Solo calculamos avisos para estos tres cultivos."
+        : "Así te saludamos en la app y en Telegram.";
 
   return (
     <div className="fixed inset-0 z-[60] flex min-h-[100dvh] flex-col bg-cream">
@@ -40,39 +62,38 @@ export function Onboarding() {
               </button>
             ) : null}
           </div>
-          <div className="flex w-full items-center gap-2" aria-label={`Paso ${step} de 2`}>
-            <span
-              className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-extrabold ${
-                step === 1 ? "bg-brand-green-900 text-white" : "bg-brand-lime-soft text-brand-green-900"
-              }`}
-            >
-              1 · Lugar
-            </span>
-            <span className="h-px min-w-0 flex-1 bg-card-border" aria-hidden />
-            <span
-              className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-extrabold ${
-                step === 2 ? "bg-brand-green-900 text-white" : "bg-white text-ink-soft"
-              }`}
-            >
-              2 · Cultivo
-            </span>
+          <div className="flex w-full items-center gap-2" aria-label={`Paso ${step} de 3`}>
+            {STEPS.map((s, i) => (
+              <div key={s.n} className="flex min-w-0 flex-1 items-center gap-2">
+                <span
+                  className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-extrabold ${
+                    step === s.n
+                      ? "bg-brand-green-900 text-white"
+                      : step > s.n
+                        ? "bg-brand-lime-soft text-brand-green-900"
+                        : "bg-white text-ink-soft"
+                  }`}
+                >
+                  {s.label}
+                </span>
+                {i < STEPS.length - 1 ? <span className="h-px min-w-0 flex-1 bg-card-border" aria-hidden /> : null}
+              </div>
+            ))}
           </div>
-          <div className="min-w-0">
-            <h1 className="text-2xl font-extrabold tracking-tight">
-              {step === 1 ? "¿Dónde está tu chacra?" : "¿Qué siembras?"}
-            </h1>
-            <p className="mt-1 text-sm text-ink-soft">
-              {step === 1
-                ? "Elige el pueblo más cercano. Así te mostramos el clima de tu zona."
-                : "Solo calculamos avisos para estos tres cultivos."}
-            </p>
-          </div>
+          {step !== 3 ? (
+            <div className="min-w-0">
+              <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>
+              <p className="mt-1 text-sm text-ink-soft">{subtitle}</p>
+            </div>
+          ) : (
+            <h1 className="sr-only">{title}</h1>
+          )}
         </header>
 
         <div className="mt-4 min-h-0 flex-1">
           {step === 1 ? (
             <DistrictChooser selectedId={districtId} onSelect={setDistrictId} fill />
-          ) : (
+          ) : step === 2 ? (
             <div className="mx-auto grid h-full max-w-3xl grid-cols-2 content-center gap-4">
               {CROPS.map((item) => {
                 const Art = cropArtFor(item.id);
@@ -95,30 +116,39 @@ export function Onboarding() {
               })}
               <OtherCropDialog districtId={districtId} variant="card" />
             </div>
+          ) : (
+            <KallpaNameStep
+              value={nameDraft}
+              onChange={setNameDraft}
+              onReady={(name) => finishOnboarding(districtId, cropId, name)}
+            />
           )}
         </div>
 
         <div className="flex shrink-0 flex-col gap-3 border-t border-card-border bg-cream pt-4 sm:flex-row">
-          {step === 2 ? (
+          {step > 1 ? (
             <button
               type="button"
               className="rounded-xl border border-card-border px-4 py-3 text-sm font-extrabold transition-colors duration-150 hover:bg-brand-lime-soft"
-              onClick={() => setStep(1)}
+              onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
             >
               Atrás
             </button>
           ) : null}
-          <button
-            type="button"
-            className="telegram-cta flex-1"
-            style={{ background: "var(--brand-green-900)", color: "white" }}
-            onClick={() => {
-              if (step === 1) setStep(2);
-              else finishOnboarding(districtId, cropId);
-            }}
-          >
-            {step === 1 ? "Continuar" : "Ver mi chacra"}
-          </button>
+          {step < 3 ? (
+            <button
+              type="button"
+              className="telegram-cta flex-1"
+              style={{ background: "var(--brand-green-900)", color: "white" }}
+              onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
+            >
+              Continuar
+            </button>
+          ) : (
+            <p className="flex flex-1 items-center text-sm font-semibold text-ink-soft">
+              Chacra en {getDistrict(districtId).name}
+            </p>
+          )}
         </div>
       </div>
     </div>

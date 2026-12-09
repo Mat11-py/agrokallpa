@@ -86,8 +86,9 @@ export function AlertSettings({
       details,
       rules: activeRules,
       hours,
+      nickname,
     });
-  }, [details, districtId, districtName, cropId, activeRules, hours]);
+  }, [details, districtId, districtName, cropId, activeRules, hours, nickname]);
 
   const heladaRule = rules.rules.find((r) => r.tipo === "helada");
   const recommendedFrost = recommendedUmbral("helada", cropId);

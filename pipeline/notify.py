@@ -43,6 +43,23 @@ def highest_level(s1: str, s2: str) -> str:
     return s1 if RANK[s1] >= RANK[s2] else s2
 
 
+def _nicknames_map(sb: Any) -> dict[int, str]:
+    rows = sb.table("profiles").select("telegram_id, nickname").execute().data or []
+    out: dict[int, str] = {}
+    for row in rows:
+        nick = str(row.get("nickname") or "").strip()
+        if nick:
+            out[int(row["telegram_id"])] = nick
+    return out
+
+
+def _with_greeting(text: str, nickname: str | None) -> str:
+    nick = (nickname or "").strip()
+    if not nick:
+        return text
+    return f"Hola, {nick}.\n{text}"
+
+
 def template_message(
     district_name: str,
     details: dict[str, Any],
@@ -50,6 +67,7 @@ def template_message(
     district_id: str | None = None,
     crop_id: str | None = None,
     tipos: set[str] | None = None,
+    nickname: str | None = None,
 ) -> str:
     """Plantilla fija de Telegram. `tipos` filtra líneas (recomendado = helada+hongo)."""
     s1 = details["s1"]
@@ -64,7 +82,9 @@ def template_message(
         else "protege tu cultivo esta tarde"
     )
     canopy = "" if s1.get("t_canopy") is None else f" (hojas {round(float(s1['t_canopy']))}\u00a0°C)"
+    nick = (nickname or "").strip()
     lines = [
+        *([f"Hola, {nick}."] if nick else []),
         f"🌱 AgroKallpa · {district_name} · {details['crop_name']}",
         f"{EMOJI[top]} {S2_WORD[top]}: {phrase}",
         "",
@@ -129,6 +149,7 @@ def compose_alert(
     district_id: str | None = None,
     crop_id: str | None = None,
     tipos: set[str] | None = None,
+    nickname: str | None = None,
 ) -> tuple[str, str]:
     fallback = template_message(
         district_name,
@@ -136,6 +157,7 @@ def compose_alert(
         district_id=district_id,
         crop_id=crop_id,
         tipos=tipos,
+        nickname=nickname,
     )
     key = os.environ.get("GROQ_API_KEY")
     top = highest_level(details["s1"]["level"], details["s2"]["level"])
@@ -460,6 +482,7 @@ def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
     sb = _client()
     districts = _district_names()
     prefs = _prefs_map(sb)
+    nicks = _nicknames_map(sb)
     sem_rows = sb.table("semaforos").select("district_id, crop_id, s1_level, s2_level, details").eq("run_id", run_id).execute().data or []
     by_key = {(r["district_id"], r["crop_id"]): r for r in sem_rows}
     fc_rows = (
@@ -548,6 +571,7 @@ def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
                     "district_id", sub["district_id"]
                 ).eq("crop_id", sub["crop_id"]).execute()
                 continue
+        nick = nicks.get(int(sub["chat_id"]))
         text, source = compose_alert(
             districts.get(sub["district_id"], sub["district_id"]),
             details,
@@ -555,7 +579,7 @@ def notify_after_run(run_id: str, now_utc: datetime | None = None) -> None:
             crop_id=sub["crop_id"],
             tipos=_wanted_tipos(pref),
         )
-        _send(token, int(sub["chat_id"]), "El semáforo subió de nivel.\n" + text)
+        _send(token, int(sub["chat_id"]), _with_greeting("El semáforo subió de nivel.\n" + text, nick))
         sent += 1
         time.sleep(0.05)
         log(f"notify: aviso chat={sub['chat_id']} {key} via {source}")
@@ -584,6 +608,7 @@ def notify_hourly(now_utc: datetime | None = None) -> None:
 
     districts = _district_names()
     prefs = _prefs_map(sb)
+    nicks = _nicknames_map(sb)
     sem_rows = (
         sb.table("semaforos")
         .select("district_id, crop_id, s1_level, s2_level, details")
@@ -613,6 +638,7 @@ def notify_hourly(now_utc: datetime | None = None) -> None:
         ):
             # Sin riesgo: no enviar; no marcar daily_on para reintentar si aparece riesgo en la ventana.
             continue
+        nick = nicks.get(int(sub["chat_id"]))
         text, source = compose_alert(
             districts.get(sub["district_id"], sub["district_id"]),
             sem["details"],
@@ -620,7 +646,7 @@ def notify_hourly(now_utc: datetime | None = None) -> None:
             crop_id=sub["crop_id"],
             tipos=_wanted_tipos(pref),
         )
-        _send(token, int(sub["chat_id"]), "Resumen del día.\n" + text)
+        _send(token, int(sub["chat_id"]), _with_greeting("Resumen del día.\n" + text, nick))
         sent += 1
         time.sleep(0.05)
         log(f"notify_hourly: resumen chat={sub['chat_id']} {key} hora={hora} via {source}")
