@@ -1,0 +1,12 @@
+# Notebook de entrenamiento (train/) y pipeline del producto (pipeline/)
+# PyTorch CPU: pip install torch --index-url https://download.pytorch.org/whl/cpu
+numpy
+pandas
+scipy
+matplotlib
+torch
+jupyter
+requests
+huggingface_hub
+supabase
+pytest

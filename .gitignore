@@ -62,3 +62,6 @@ src/plugins/impeccable-live.client.ts
 # impeccable-live-ignore-end
 
 .vercel
+
+# notas internas de trabajo
+CURSOR_*.md
