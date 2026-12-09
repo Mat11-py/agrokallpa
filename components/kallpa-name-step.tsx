@@ -122,7 +122,7 @@ export function KallpaNameStep({ value, onChange, onReady }: Props) {
             submit();
           }}
         >
-          <label htmlFor={inputId} className="text-sm font-extrabold text-brand-green-900">
+          <label htmlFor={inputId} className="sr-only">
             ¿Cómo te llamamos?
           </label>
           <input
