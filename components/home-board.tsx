@@ -13,13 +13,13 @@ import { CROP_THRESHOLDS } from "@/lib/crop-thresholds";
 import { mainRiskCard, pathogenAdvice, rainInfoToday } from "@/lib/farm-copy";
 import {
   buildDayWindows,
-  endOfHourIso,
+  daylightRainPhrase,
+  filterDaylightHours,
   pickNowMs,
-  rainWindow,
   windPhrase,
   windSpeed,
 } from "@/lib/forecast-day";
-import { formatHourAmPm, formatMeters, formatPercent, formatTempC, rainPercent } from "@/lib/format";
+import { dayKeyPe, formatHourAmPm, formatMeters, formatTempC } from "@/lib/format";
 import { GLOSSARY, SEMAFORO_LABEL, pathogenTerm } from "@/lib/glossary";
 import { getCrop } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
@@ -109,36 +109,17 @@ export function HomeBoard() {
     const peNow = peruHour(new Date(nowMs).toISOString());
     const useTomorrow = peNow >= 18;
     const source = useTomorrow ? windows[1]?.hours ?? [] : windows[0]?.hours ?? [];
-    const daylight = source.filter((h) => {
-      const hr = peruHour(h.valid_utc);
-      return hr >= 6 && hr < 18;
-    });
+    const anchorIso = useTomorrow
+      ? new Date(nowMs + 24 * 3_600_000).toISOString()
+      : new Date(nowMs).toISOString();
+    const dayKey = dayKeyPe(anchorIso);
+    const daylight = filterDaylightHours(source, dayKey);
     if (!daylight.length) return null;
     let warmest = daylight[0]!;
     for (const h of daylight) {
       if (h.t_c > warmest.t_c) warmest = h;
     }
-    const band = rainWindow(daylight);
     const windAvg = daylight.reduce((s, h) => s + windSpeed(h), 0) / daylight.length;
-    let rainText = "Sin lluvia probable en este tramo.";
-    if (band) {
-      const startIso = daylight[band.start]!.valid_utc;
-      const endIso = daylight[band.end]!.valid_utc;
-      const startH = formatHourAmPm(startIso);
-      const endH = formatHourAmPm(endOfHourIso(endIso));
-      const pct = rainPercent(daylight[band.peak]!.precip_prob);
-      const sameHour = band.start === band.end;
-      rainText = sameHour
-        ? `Lluvia más probable a las ${startH} (${formatPercent(pct)}).`
-        : `Lluvia más probable entre ${startH} y ${endH} (${formatPercent(pct)}).`;
-    } else {
-      let peak = daylight[0]!;
-      for (const h of daylight) {
-        if (rainPercent(h.precip_prob) > rainPercent(peak.precip_prob)) peak = h;
-      }
-      const pct = rainPercent(peak.precip_prob);
-      if (pct >= 20) rainText = `La mayor chance es ${formatPercent(pct)} a las ${formatHourAmPm(peak.valid_utc)}.`;
-    }
     return {
       title: useTomorrow ? "Mañana de día" : "Hoy de día",
       subtitle: useTomorrow
@@ -146,7 +127,7 @@ export function HomeBoard() {
         : "Máxima, lluvia y viento de 6 a. m. a 6 p. m.",
       max: warmest.t_c,
       maxHour: warmest.valid_utc,
-      rainText,
+      rainText: daylightRainPhrase(source, dayKey),
       windText: windPhrase(windAvg),
     };
   }, [windows, nowMs]);

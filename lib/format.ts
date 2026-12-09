@@ -1,5 +1,9 @@
 const TEMP = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 0 });
 const TEMP_1 = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 });
+/** Metros sin separador de miles: "2871". */
+const METERS = new Intl.NumberFormat("es-PE", { useGrouping: false, maximumFractionDigits: 0 });
+/** Decimales de mm con punto: "0.7". */
+const MM_1 = new Intl.NumberFormat("en-US", { useGrouping: false, maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const HOUR = new Intl.DateTimeFormat("es-PE", {
   timeZone: "America/Lima",
   hour: "numeric",
@@ -28,11 +32,14 @@ export function formatPercent(value: number) {
 }
 
 export function formatMeters(value: number) {
-  return withUnit(formatInt(value), "m");
+  return withUnit(METERS.format(Math.round(value)), "m");
 }
 
 export function formatMm(value: number, decimals = 0) {
-  const n = (decimals === 0 ? TEMP.format(Math.round(value)) : TEMP_1.format(value)).replace(/-/g, "\u2212");
+  const n =
+    decimals === 0
+      ? METERS.format(Math.round(value))
+      : MM_1.format(value).replace(/-/g, "\u2212");
   return withUnit(n, "mm");
 }
 

@@ -1,6 +1,6 @@
 import { CROP_THRESHOLDS } from "@/lib/crop-thresholds";
 import { getCrop, type CropId } from "@/lib/crops";
-import { firstDayLabel, hastaHour, rainPercent } from "@/lib/format";
+import { dayKeyPe, firstDayLabel, formatHourAmPm, formatPercent, hastaHour, rainPercent } from "@/lib/format";
 import { hourFlags } from "@/lib/shading";
 import { peruHour } from "@/lib/time";
 import type { ForecastHour, Level } from "@/lib/types";
@@ -346,6 +346,55 @@ export function rainWindow(hours: ForecastHour[]) {
     if (rainPercent(hours[i].precip_prob) > rainPercent(hours[peak].precip_prob)) peak = i;
   }
   return { ...best, peak };
+}
+
+/** Horas 06:00–17:59 de un día calendario (America/Lima), ordenadas. */
+export function filterDaylightHours(hours: ForecastHour[], dayKey: string) {
+  return hours
+    .filter((h) => dayKeyPe(h.valid_utc) === dayKey)
+    .filter((h) => {
+      const hr = peruHour(h.valid_utc);
+      return hr >= 6 && hr < 18;
+    })
+    .sort((a, b) => Date.parse(a.valid_utc) - Date.parse(b.valid_utc));
+}
+
+/**
+ * Franja de horas consecutivas con la probabilidad máxima (para "Hoy/Mañana de día").
+ * Una sola hora → start === end.
+ */
+export function peakProbBand(hours: ForecastHour[]) {
+  if (!hours.length) return null;
+  let maxP = 0;
+  for (const h of hours) maxP = Math.max(maxP, rainPercent(h.precip_prob));
+  if (maxP <= 0) return null;
+  let best: { start: number; end: number; pct: number } | null = null;
+  let start = -1;
+  for (let i = 0; i <= hours.length; i += 1) {
+    const on = i < hours.length && rainPercent(hours[i].precip_prob) === maxP;
+    if (on && start < 0) start = i;
+    if (!on && start >= 0) {
+      const end = i - 1;
+      if (!best || end - start > best.end - best.start) best = { start, end, pct: maxP };
+      start = -1;
+    }
+  }
+  return best;
+}
+
+/** Texto de lluvia para la tarjeta "Hoy/Mañana de día" (solo 06–18 del día). */
+export function daylightRainPhrase(hours: ForecastHour[], dayKey: string) {
+  const daylight = filterDaylightHours(hours, dayKey);
+  if (!daylight.length) return "Sin lluvia probable en este tramo.";
+  const band = peakProbBand(daylight);
+  if (!band || band.pct < 20) return "Sin lluvia probable en este tramo.";
+  const startH = formatHourAmPm(daylight[band.start]!.valid_utc);
+  const endH = formatHourAmPm(daylight[band.end]!.valid_utc);
+  const pct = formatPercent(band.pct);
+  if (band.start === band.end) {
+    return `Lluvia más probable a las ${startH} (${pct}).`;
+  }
+  return `Lluvia más probable entre ${startH} y ${endH} (${pct}).`;
 }
 
 /** Hora (ISO) en que termina la hora `iso`, para decir "entre las 2 y las 5 p. m.". */
