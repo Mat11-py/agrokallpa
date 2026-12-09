@@ -38,7 +38,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [linked, setLinked] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
+  const menuIdMobile = useId();
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuRefMobile = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const tick = () => setNowMs(Date.now());
@@ -75,7 +77,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!menuOpen) return;
     function onDoc(e: MouseEvent) {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+      const t = e.target as Node;
+      if (menuRef.current?.contains(t) || menuRefMobile.current?.contains(t)) return;
+      setMenuOpen(false);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") setMenuOpen(false);
@@ -87,6 +91,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       document.removeEventListener("keydown", onKey);
     };
   }, [menuOpen]);
+
+  async function startOver() {
+    setMenuOpen(false);
+    if (linked) await fetch("/api/account", { method: "DELETE" });
+    restartSession();
+  }
 
   const updated = formatUpdatedFarmer(createdAt, nowMs);
   const updatedShort = formatUpdatedShort(createdAt, nowMs);
@@ -149,11 +159,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 role="menuitem"
                 className="block w-full px-3 py-2.5 text-left text-sm font-extrabold text-brand-green-900 hover:bg-brand-lime-soft"
-                onClick={async () => {
-                  setMenuOpen(false);
-                  if (linked) await fetch("/api/account", { method: "DELETE" });
-                  restartSession();
-                }}
+                onClick={() => void startOver()}
               >
                 Empezar de nuevo
               </button>
@@ -200,13 +206,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="block truncate">{district.name}</span>
               <span className="block truncate opacity-80">{crop.name}</span>
             </button>
-            <Link
-              href={profileHref}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-green-900 text-sm font-extrabold text-white"
-              aria-label="Mi cuenta"
-            >
-              {initial}
-            </Link>
+            <div ref={menuRefMobile} className="relative shrink-0">
+              <button
+                type="button"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-green-900 text-sm font-extrabold text-white"
+                aria-label="Tu perfil"
+                aria-expanded={menuOpen}
+                aria-controls={menuIdMobile}
+                aria-current={pathname.startsWith("/mi-cuenta") ? "page" : undefined}
+                onClick={() => setMenuOpen((v) => !v)}
+              >
+                {initial}
+              </button>
+              {menuOpen ? (
+                <div
+                  id={menuIdMobile}
+                  role="menu"
+                  className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-card-border bg-card shadow-[var(--shadow-card)]"
+                >
+                  <Link
+                    role="menuitem"
+                    href={profileHref}
+                    className="block px-3 py-2.5 text-sm font-extrabold hover:bg-brand-lime-soft"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Mi cuenta
+                  </Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="block w-full px-3 py-2.5 text-left text-sm font-extrabold text-brand-green-900 hover:bg-brand-lime-soft"
+                    onClick={() => void startOver()}
+                  >
+                    Empezar de nuevo
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </header>
         <div className="flex-1">{children}</div>
