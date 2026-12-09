@@ -76,12 +76,12 @@ export function DistrictChooser({ selectedId, onSelect, fill = false }: Props) {
                 ref={(node) => {
                   itemRefs.current[item.id] = node;
                 }}
-                className="min-h-0"
+                className="min-h-0 min-w-0 w-full"
               >
                 <FarmOption
                   selected={item.id === selectedId}
                   onSelect={() => onSelect(item.id)}
-                  className="flex h-full min-h-[4.75rem] flex-col justify-between p-3"
+                  className="flex h-full min-h-[4.75rem] w-full min-w-0 flex-col justify-between p-3"
                 >
                   <span className="block pr-4 text-sm font-extrabold leading-snug [overflow-wrap:anywhere]">
                     {item.name}
