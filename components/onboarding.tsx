@@ -62,22 +62,20 @@ export function Onboarding() {
               </button>
             ) : null}
           </div>
-          <div className="flex w-full items-center gap-2" aria-label={`Paso ${step} de 3`}>
-            {STEPS.map((s, i) => (
-              <div key={s.n} className="flex min-w-0 flex-1 items-center gap-2">
-                <span
-                  className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-extrabold ${
-                    step === s.n
-                      ? "bg-brand-green-900 text-white"
-                      : step > s.n
-                        ? "bg-brand-lime-soft text-brand-green-900"
-                        : "bg-white text-ink-soft"
-                  }`}
-                >
-                  {s.label}
-                </span>
-                {i < STEPS.length - 1 ? <span className="h-px min-w-0 flex-1 bg-card-border" aria-hidden /> : null}
-              </div>
+          <div className="grid w-full grid-cols-3 gap-2" aria-label={`Paso ${step} de 3`}>
+            {STEPS.map((s) => (
+              <span
+                key={s.n}
+                className={`rounded-lg px-2 py-1.5 text-center text-xs font-extrabold ${
+                  step === s.n
+                    ? "bg-brand-green-900 text-white"
+                    : step > s.n
+                      ? "bg-brand-lime-soft text-brand-green-900"
+                      : "bg-white text-ink-soft"
+                }`}
+              >
+                {s.label}
+              </span>
             ))}
           </div>
           {step !== 3 ? (
