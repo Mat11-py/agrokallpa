@@ -55,13 +55,13 @@ export function OtherCropDialog({ districtId, variant = "link" }: Props) {
         <button
           type="button"
           onClick={open}
-          className="farm-option relative flex h-full min-h-[14rem] flex-col overflow-hidden p-0 text-center"
+          className="farm-option relative flex h-full min-h-[16rem] w-full flex-col overflow-hidden p-0 text-center sm:min-h-[18rem]"
         >
-          <span className="flex h-[7.5rem] w-full items-center justify-center bg-brand-lime-soft/50">
-            <span className="text-5xl font-light leading-none text-brand-green-900">+</span>
+          <span className="flex h-[9rem] w-full shrink-0 items-center justify-center bg-brand-lime-soft/50 sm:h-[10.5rem]">
+            <span className="text-6xl font-light leading-none text-brand-green-900">+</span>
           </span>
-          <span className="flex flex-1 flex-col items-center justify-center gap-1 px-3 py-3">
-            <span className="text-base font-extrabold text-brand-green-900">Otro cultivo</span>
+          <span className="flex flex-1 flex-col items-center justify-center gap-1 px-4 py-3">
+            <span className="text-lg font-extrabold text-brand-green-900">Otro cultivo</span>
             <span className="text-sm font-semibold text-ink-soft">Sugerir para más adelante</span>
           </span>
         </button>

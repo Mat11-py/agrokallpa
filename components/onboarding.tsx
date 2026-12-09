@@ -71,7 +71,7 @@ export function Onboarding() {
           {step === 1 ? (
             <DistrictChooser selectedId={districtId} onSelect={setDistrictId} fill />
           ) : (
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="mx-auto grid h-full max-w-3xl grid-cols-2 content-center gap-4">
               {CROPS.map((item) => {
                 const Art = cropArtFor(item.id);
                 return (
@@ -79,13 +79,13 @@ export function Onboarding() {
                     key={item.id}
                     selected={item.id === cropId}
                     onSelect={() => setCropId(item.id)}
-                    className="flex h-full min-h-[14rem] flex-col overflow-hidden p-0"
+                    className="flex h-full min-h-[16rem] w-full flex-col overflow-hidden p-0 sm:min-h-[18rem]"
                   >
-                    <span className="flex h-[7.5rem] w-full items-center justify-center bg-brand-lime-soft/40">
-                      <Art className="h-[7.5rem] w-[7.5rem]" />
+                    <span className="flex h-[9rem] w-full shrink-0 items-center justify-center bg-brand-lime-soft/40 sm:h-[10.5rem]">
+                      <Art className="h-[9rem] w-[9rem] sm:h-[10.5rem] sm:w-[10.5rem]" />
                     </span>
-                    <span className="flex flex-1 flex-col justify-center px-3 py-3 text-left">
-                      <span className="block text-base font-extrabold leading-snug">{item.name}</span>
+                    <span className="flex flex-1 flex-col justify-center px-4 py-3 text-left">
+                      <span className="block text-lg font-extrabold leading-snug">{item.name}</span>
                       <span className="mt-1 block text-sm font-semibold text-ink-soft">{item.blurb}</span>
                     </span>
                   </FarmOption>
