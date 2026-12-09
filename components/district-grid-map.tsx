@@ -1,17 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Map, NavigationControl, setWorkerUrl, type MapMouseEvent } from "maplibre-gl";
+import { GeoJSONSource, Map, NavigationControl, setWorkerUrl, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
   cellPolygon,
   districtAtCell,
   DOMAIN,
-  formatKm,
   latLonToCell,
   nearestDistrict,
 } from "@/lib/district-geo";
-import { DISTRICTS } from "@/lib/districts";
+import { DISTRICTS, ZONE_LABEL } from "@/lib/districts";
 
 setWorkerUrl("/maplibre-gl-worker.mjs");
 
@@ -20,14 +19,55 @@ type Props = {
   onSelect: (id: string) => void;
 };
 
-function districtGeoJson() {
+const BOUNDS: [[number, number], [number, number]] = [
+  [DOMAIN.lonMin, DOMAIN.latMin],
+  [DOMAIN.lonMax, DOMAIN.latMax],
+];
+
+const MAX_BOUNDS: [[number, number], [number, number]] = [
+  [DOMAIN.lonMin - 0.15, DOMAIN.latMin - 0.15],
+  [DOMAIN.lonMax + 0.15, DOMAIN.latMax + 0.15],
+];
+
+function pointsGeoJson(selectedId: string, hoverId: string | null) {
   return {
     type: "FeatureCollection" as const,
     features: DISTRICTS.map((d) => ({
       type: "Feature" as const,
-      properties: { id: d.id, name: d.name, elevation: d.elevationM },
-      geometry: { type: "Polygon" as const, coordinates: [cellPolygon(d.row, d.col)] },
+      properties: {
+        id: d.id,
+        name: d.name,
+        elevation: d.elevationM,
+        zone: ZONE_LABEL[d.zone],
+        selected: d.id === selectedId ? 1 : 0,
+        hover: d.id === hoverId ? 1 : 0,
+      },
+      geometry: { type: "Point" as const, coordinates: [d.lon, d.lat] },
     })),
+  };
+}
+
+function emptyCellFc() {
+  return {
+    type: "FeatureCollection" as const,
+    features: [] as Array<{
+      type: "Feature";
+      properties: { id: string };
+      geometry: { type: "Polygon"; coordinates: [number, number][][] };
+    }>,
+  };
+}
+
+function hoverCellFc(row: number, col: number, id: string) {
+  return {
+    type: "FeatureCollection" as const,
+    features: [
+      {
+        type: "Feature" as const,
+        properties: { id },
+        geometry: { type: "Polygon" as const, coordinates: [cellPolygon(row, col)] },
+      },
+    ],
   };
 }
 
@@ -37,30 +77,32 @@ function gridLinesGeoJson() {
     properties: Record<string, never>;
     geometry: { type: "LineString"; coordinates: [number, number][] };
   }> = [];
-  for (let r = 0; r < DOMAIN.rows; r += 2) {
-    const lat = DOMAIN.latMin + (r / (DOMAIN.rows - 1)) * (DOMAIN.latMax - DOMAIN.latMin);
+  const dLat = (DOMAIN.latMax - DOMAIN.latMin) / (DOMAIN.rows - 1);
+  const dLon = (DOMAIN.lonMax - DOMAIN.lonMin) / (DOMAIN.cols - 1);
+  for (let r = 0; r <= DOMAIN.rows; r += 1) {
+    const lat = DOMAIN.latMin - dLat / 2 + r * dLat;
     features.push({
       type: "Feature",
       properties: {},
       geometry: {
         type: "LineString",
         coordinates: [
-          [DOMAIN.lonMin, lat],
-          [DOMAIN.lonMax, lat],
+          [DOMAIN.lonMin - dLon / 2, lat],
+          [DOMAIN.lonMax + dLon / 2, lat],
         ],
       },
     });
   }
-  for (let c = 0; c < DOMAIN.cols; c += 2) {
-    const lon = DOMAIN.lonMin + (c / (DOMAIN.cols - 1)) * (DOMAIN.lonMax - DOMAIN.lonMin);
+  for (let c = 0; c <= DOMAIN.cols; c += 1) {
+    const lon = DOMAIN.lonMin - dLon / 2 + c * dLon;
     features.push({
       type: "Feature",
       properties: {},
       geometry: {
         type: "LineString",
         coordinates: [
-          [lon, DOMAIN.latMin],
-          [lon, DOMAIN.latMax],
+          [lon, DOMAIN.latMin - dLat / 2],
+          [lon, DOMAIN.latMax + dLat / 2],
         ],
       },
     });
@@ -68,115 +110,231 @@ function gridLinesGeoJson() {
   return { type: "FeatureCollection" as const, features };
 }
 
+/** Máscara crema fuera del dominio WRF (polígono mundo con agujero). */
+function maskGeoJson() {
+  const ringOuter: [number, number][] = [
+    [-180, -85],
+    [180, -85],
+    [180, 85],
+    [-180, 85],
+    [-180, -85],
+  ];
+  const hole: [number, number][] = [
+    [DOMAIN.lonMin, DOMAIN.latMin],
+    [DOMAIN.lonMax, DOMAIN.latMin],
+    [DOMAIN.lonMax, DOMAIN.latMax],
+    [DOMAIN.lonMin, DOMAIN.latMax],
+    [DOMAIN.lonMin, DOMAIN.latMin],
+  ];
+  return {
+    type: "FeatureCollection" as const,
+    features: [
+      {
+        type: "Feature" as const,
+        properties: {},
+        geometry: { type: "Polygon" as const, coordinates: [ringOuter, hole] },
+      },
+    ],
+  };
+}
+
 export function DistrictGridMap({ selectedId, onSelect }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
   const onSelectRef = useRef(onSelect);
+  const selectedRef = useRef(selectedId);
+  const hoverIdRef = useRef<string | null>(null);
   useEffect(() => {
     onSelectRef.current = onSelect;
   }, [onSelect]);
+  useEffect(() => {
+    selectedRef.current = selectedId;
+  }, [selectedId]);
+
   const [tip, setTip] = useState<{
     x: number;
     y: number;
-    title: string;
-    subtitle: string;
-    actionId?: string;
-    actionLabel?: string;
+    name: string;
+    elevation: number;
+    zone: string;
   } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function showNotice(msg: string) {
+    setNotice(msg);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(null), 2800);
+  }
 
   useEffect(() => {
     if (!hostRef.current || mapRef.current) return;
     const map = new Map({
       container: hostRef.current,
-      style: {
-        version: 8,
-        sources: {
-          osm: {
-            type: "raster",
-            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-            tileSize: 256,
-            attribution: "© OpenStreetMap",
-          },
-        },
-        layers: [{ id: "osm", type: "raster", source: "osm" }],
-      },
-      bounds: [
-        [DOMAIN.lonMin, DOMAIN.latMin],
-        [DOMAIN.lonMax, DOMAIN.latMax],
-      ],
-      fitBoundsOptions: { padding: 24 },
-      attributionControl: false,
+      style: "https://tiles.openfreemap.org/styles/positron",
+      bounds: BOUNDS,
+      fitBoundsOptions: { padding: 28, duration: 0 },
+      maxBounds: MAX_BOUNDS,
+      minZoom: 7.2,
+      maxZoom: 12,
+      attributionControl: { compact: true },
     });
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
     mapRef.current = map;
 
     map.on("load", () => {
+      map.fitBounds(BOUNDS, { padding: 28, duration: 0 });
+
+      map.addSource("terrain-dem", {
+        type: "raster-dem",
+        tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+        encoding: "terrarium",
+        tileSize: 256,
+        maxzoom: 15,
+      });
+      map.addLayer({
+        id: "hillshade",
+        type: "hillshade",
+        source: "terrain-dem",
+        paint: {
+          "hillshade-exaggeration": 0.15,
+          "hillshade-shadow-color": "#14301B",
+          "hillshade-highlight-color": "#ffffff",
+          "hillshade-accent-color": "#5B6B5E",
+        },
+      });
+
+      map.getStyle().layers?.forEach((layer) => {
+        const id = layer.id.toLowerCase();
+        if (layer.type === "symbol") {
+          try {
+            map.setLayoutProperty(layer.id, "visibility", "none");
+          } catch {
+            /* ignore */
+          }
+        }
+        if (layer.type === "line" && (id.includes("boundary") || id.includes("admin"))) {
+          try {
+            map.setPaintProperty(layer.id, "line-opacity", 0.35);
+          } catch {
+            /* ignore */
+          }
+        }
+      });
+
+      map.addSource("domain-mask", { type: "geojson", data: maskGeoJson() });
+      map.addLayer({
+        id: "domain-mask",
+        type: "fill",
+        source: "domain-mask",
+        paint: { "fill-color": "#FBF8F1", "fill-opacity": 0.7 },
+      });
+
       map.addSource("grid-lines", { type: "geojson", data: gridLinesGeoJson() });
       map.addLayer({
         id: "grid-lines",
         type: "line",
         source: "grid-lines",
-        paint: { "line-color": "#0B3D2E", "line-opacity": 0.12, "line-width": 0.8 },
+        paint: { "line-color": "#FFFFFF", "line-opacity": 0.4, "line-width": 1 },
       });
-      map.addSource("district-cells", { type: "geojson", data: districtGeoJson() });
+
+      map.addSource("hover-cell", { type: "geojson", data: emptyCellFc() });
       map.addLayer({
-        id: "district-fill",
+        id: "hover-fill",
         type: "fill",
-        source: "district-cells",
-        paint: {
-          "fill-color": ["case", ["==", ["get", "id"], selectedId], "#1E8E3E", "#8FBF4A"],
-          "fill-opacity": 0.45,
-        },
+        source: "hover-cell",
+        paint: { "fill-color": "#78C000", "fill-opacity": 0.35 },
       });
       map.addLayer({
-        id: "district-outline",
+        id: "hover-outline",
         type: "line",
-        source: "district-cells",
-        paint: { "line-color": "#0B3D2E", "line-width": 1.2 },
+        source: "hover-cell",
+        paint: { "line-color": "#00540C", "line-width": 1.5 },
+      });
+
+      map.addSource("district-points", {
+        type: "geojson",
+        data: pointsGeoJson(selectedRef.current, null),
+      });
+      map.addLayer({
+        id: "district-dot",
+        type: "circle",
+        source: "district-points",
+        paint: {
+          "circle-radius": [
+            "case",
+            ["==", ["get", "hover"], 1],
+            8,
+            ["==", ["get", "selected"], 1],
+            7,
+            5.5,
+          ],
+          "circle-color": "#00540C",
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#FFFFFF",
+        },
       });
       map.addLayer({
         id: "district-label",
         type: "symbol",
-        source: "district-cells",
+        source: "district-points",
         layout: {
           "text-field": ["get", "name"],
-          "text-size": 11,
+          "text-size": 12,
+          "text-offset": [0, 1.15],
+          "text-anchor": "top",
+          "text-font": ["Noto Sans Regular"],
+          "text-allow-overlap": true,
         },
-        paint: { "text-color": "#0B3D2E", "text-halo-color": "#FBF8F1", "text-halo-width": 1.2 },
+        paint: {
+          "text-color": "#14301B",
+          "text-halo-color": "#FFFFFF",
+          "text-halo-width": 2,
+        },
       });
     });
+
+    function syncPoints(hoverId: string | null) {
+      const src = map.getSource("district-points") as GeoJSONSource | undefined;
+      if (src) src.setData(pointsGeoJson(selectedRef.current, hoverId));
+    }
+
+    function clearHover() {
+      hoverIdRef.current = null;
+      const src = map.getSource("hover-cell") as GeoJSONSource | undefined;
+      if (src) src.setData(emptyCellFc());
+      syncPoints(null);
+      setTip(null);
+      map.getCanvas().style.cursor = "";
+    }
 
     function onMove(e: MapMouseEvent) {
       const { lng, lat } = e.lngLat;
       if (lat < DOMAIN.latMin || lat > DOMAIN.latMax || lng < DOMAIN.lonMin || lng > DOMAIN.lonMax) {
-        setTip(null);
-        map.getCanvas().style.cursor = "";
+        clearHover();
         return;
       }
       const { row, col } = latLonToCell(lat, lng);
       const hit = districtAtCell(row, col);
-      const point = map.project([lng, lat]);
-      if (hit) {
-        map.getCanvas().style.cursor = "pointer";
-        setTip({
-          x: point.x,
-          y: point.y,
-          title: `${hit.name} · ${hit.elevationM} m`,
-          subtitle: "Toca para elegir",
-          actionId: hit.id,
-        });
-      } else {
-        map.getCanvas().style.cursor = "";
-        const nearest = nearestDistrict(lat, lng);
-        setTip({
-          x: point.x,
-          y: point.y,
-          title: "Aún no disponible",
-          subtitle: `El más cercano es ${nearest.district.name} (${formatKm(nearest.km)})`,
-          actionId: nearest.district.id,
-          actionLabel: `Elegir ${nearest.district.name}`,
-        });
+      if (!hit) {
+        if (hoverIdRef.current) clearHover();
+        return;
       }
+      const point = map.project([lng, lat]);
+      if (hoverIdRef.current !== hit.id) {
+        hoverIdRef.current = hit.id;
+        const src = map.getSource("hover-cell") as GeoJSONSource | undefined;
+        if (src) src.setData(hoverCellFc(row, col, hit.id));
+        syncPoints(hit.id);
+      }
+      map.getCanvas().style.cursor = "pointer";
+      setTip({
+        x: point.x,
+        y: point.y,
+        name: hit.name,
+        elevation: hit.elevationM,
+        zone: ZONE_LABEL[hit.zone],
+      });
     }
 
     function onClick(e: MapMouseEvent) {
@@ -184,51 +342,54 @@ export function DistrictGridMap({ selectedId, onSelect }: Props) {
       if (lat < DOMAIN.latMin || lat > DOMAIN.latMax || lng < DOMAIN.lonMin || lng > DOMAIN.lonMax) return;
       const { row, col } = latLonToCell(lat, lng);
       const hit = districtAtCell(row, col);
-      if (hit) onSelectRef.current(hit.id);
+      if (hit) {
+        onSelectRef.current(hit.id);
+        return;
+      }
+      const nearest = nearestDistrict(lat, lng);
+      showNotice(`Elige un punto verde. El más cercano es ${nearest.district.name}`);
     }
 
     map.on("mousemove", onMove);
     map.on("click", onClick);
-    map.on("mouseout", () => setTip(null));
+    map.on("mouseout", clearHover);
 
     return () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
       map.remove();
       mapRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map?.getLayer("district-fill")) return;
-    map.setPaintProperty("district-fill", "fill-color", [
-      "case",
-      ["==", ["get", "id"], selectedId],
-      "#1E8E3E",
-      "#8FBF4A",
-    ]);
+    if (!map?.getSource("district-points")) return;
+    (map.getSource("district-points") as GeoJSONSource).setData(
+      pointsGeoJson(selectedId, hoverIdRef.current),
+    );
   }, [selectedId]);
 
   return (
     <div className="relative overflow-hidden rounded-xl border border-card-border">
-      <div ref={hostRef} className="h-64 w-full sm:h-72" />
+      <div ref={hostRef} className="h-[360px] w-full" />
       {tip ? (
         <div
-          className="pointer-events-none absolute z-10 max-w-[14rem] -translate-x-1/2 -translate-y-full rounded-lg bg-card px-2.5 py-2 text-xs shadow-[var(--shadow-card)]"
-          style={{ left: tip.x, top: tip.y - 8 }}
+          className="pointer-events-none absolute z-10 max-w-[13rem] -translate-x-1/2 -translate-y-full rounded-xl bg-white px-3 py-2.5 shadow-[0_8px_24px_rgb(20_48_27/0.12)]"
+          style={{ left: tip.x, top: tip.y - 10 }}
         >
-          <p className="font-extrabold text-ink">{tip.title}</p>
-          <p className="mt-0.5 font-semibold text-ink-soft">{tip.subtitle}</p>
-          {tip.actionLabel && tip.actionId ? (
-            <button
-              type="button"
-              className="pointer-events-auto mt-2 rounded-lg bg-brand-green-900 px-2 py-1 text-[11px] font-extrabold text-white"
-              onClick={() => onSelect(tip.actionId!)}
-            >
-              {tip.actionLabel}
-            </button>
-          ) : null}
+          <p className="text-[15px] font-extrabold leading-tight text-ink">{tip.name}</p>
+          <p className="mt-0.5 text-xs font-semibold text-ink-soft">
+            {tip.elevation} m · {tip.zone}
+          </p>
         </div>
+      ) : null}
+      {notice ? (
+        <p
+          role="status"
+          className="absolute inset-x-3 bottom-3 z-10 rounded-xl bg-brand-green-900/95 px-3 py-2 text-center text-sm font-extrabold text-white shadow-[var(--shadow-card)]"
+        >
+          {notice}
+        </p>
       ) : null}
     </div>
   );

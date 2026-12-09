@@ -2,13 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { AlertSettings } from "@/components/alert-settings";
-import { DistrictChooser } from "@/components/district-chooser";
-import { FarmOption } from "@/components/farm-option";
+import { AlertsModal } from "@/components/alerts-modal";
 import { useFarm } from "@/components/farm-provider";
 import { clearAlertDraft, readAlertDraft } from "@/lib/alert-draft";
-import { clampAlertRules, recommendedRules, type AlertRulesTemplate } from "@/lib/alert-rules";
-import { CROPS, getCrop, type CropId } from "@/lib/crops";
+import { clampAlertRules, formatHoraPedido, recommendedRules, type AlertRulesTemplate } from "@/lib/alert-rules";
+import { getCrop, type CropId } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
 import { writeFarmSelection } from "@/lib/farm-storage";
 
@@ -41,7 +39,8 @@ export function AccountBoard() {
   const [nickname, setNickname] = useState("");
   const [mode, setMode] = useState<"recomendado" | "personalizado">("recomendado");
   const [rules, setRules] = useState<AlertRulesTemplate>(recommendedRules());
-  const [settingsKey, setSettingsKey] = useState(0);
+  const [configured, setConfigured] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [status, setStatus] = useState("");
   const [linking, setLinking] = useState(false);
   const [linkUrl, setLinkUrl] = useState<string | null>(null);
@@ -121,6 +120,7 @@ export function AccountBoard() {
           }
           const p = json.account.prefs;
           if (p) {
+            setConfigured(true);
             setMode(p.mode);
             if (p.rules) {
               try {
@@ -132,19 +132,21 @@ export function AccountBoard() {
           }
           const draft = readAlertDraft();
           if (draft) {
+            setConfigured(true);
             setMode(draft.mode);
             setRules(draft.rules);
             if (draft.nickname) setNickname(draft.nickname);
             void applyDraftAfterLink(draft.mode, draft.rules, draft.nickname || json.account.nickname || "");
           }
-          setSettingsKey((k) => k + 1);
         } else {
           const draft = readAlertDraft();
           if (draft) {
+            setConfigured(true);
             setMode(draft.mode);
             setRules(draft.rules);
             if (draft.nickname) setNickname(draft.nickname);
-            setSettingsKey((k) => k + 1);
+          } else {
+            setConfigured(false);
           }
         }
       })
@@ -235,12 +237,12 @@ export function AccountBoard() {
           setStatus("");
           const draft = readAlertDraft();
           if (draft) {
+            setConfigured(true);
             setMode(draft.mode);
             setRules(draft.rules);
             if (draft.nickname) setNickname(draft.nickname);
             void applyDraftAfterLink(draft.mode, draft.rules, draft.nickname || acc.account?.nickname || "");
           }
-          setSettingsKey((k) => k + 1);
         }
       } catch {
         /* keep polling */
@@ -375,15 +377,15 @@ export function AccountBoard() {
         </p>
         <button
           type="button"
-          className="mt-3 rounded-xl border border-semaforo-rojo px-3 py-2 text-sm font-extrabold text-semaforo-rojo"
+          className="mt-3 text-sm font-semibold text-ink-soft underline underline-offset-4 hover:text-brand-green-900"
           onClick={async () => {
             if (linked) await fetch("/api/account", { method: "DELETE" });
             clearAlertDraft();
             setLinked(false);
+            setConfigured(false);
             setNickname("");
             setMode("recomendado");
             setRules(recommendedRules());
-            setSettingsKey((k) => k + 1);
             setStatus("Datos borrados.");
           }}
         >
@@ -396,37 +398,9 @@ export function AccountBoard() {
         <p className="mt-2 text-base font-extrabold">
           {district.name} · {crop.name}
         </p>
-        <div className="mt-3">
-          <p className="text-xs font-extrabold uppercase tracking-wide text-ink-soft">Distrito</p>
-          <div className="mt-2">
-            <DistrictChooser
-              selectedId={district.id}
-              onSelect={(id) => {
-                setFarm(id, crop.id);
-                writeFarmSelection({ districtId: id, cropId: crop.id });
-              }}
-            />
-          </div>
-        </div>
-        <div className="mt-4">
-          <p className="text-xs font-extrabold uppercase tracking-wide text-ink-soft">Cultivo</p>
-          <div className="mt-2 grid gap-2 sm:grid-cols-3">
-            {CROPS.map((item) => (
-              <FarmOption
-                key={item.id}
-                selected={item.id === crop.id}
-                onSelect={() => {
-                  setFarm(district.id, item.id);
-                  writeFarmSelection({ districtId: district.id, cropId: item.id });
-                }}
-                className="min-h-[4.5rem] p-3"
-              >
-                <span className="block pr-5 text-sm font-extrabold">{item.name}</span>
-                <span className="mt-1 block text-xs font-semibold text-ink-soft">{item.watches}</span>
-              </FarmOption>
-            ))}
-          </div>
-        </div>
+        <p className="mt-1 text-sm font-semibold text-ink-soft">
+          {district.elevationM} m · {crop.blurb}
+        </p>
         <button
           type="button"
           className="mt-4 w-full rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
@@ -438,24 +412,43 @@ export function AccountBoard() {
 
       <section className="card mt-4 p-4">
         <h2 className="text-sm font-extrabold">Avisos</h2>
-        <div className="mt-3">
-          <AlertSettings
-            key={settingsKey}
-            cropId={crop.id}
-            cropName={crop.name}
-            districtId={district.id}
-            districtName={district.name}
-            details={semaforo?.details ?? null}
-            hours={hours}
-            linked={linked}
-            nickname={nickname}
-            initialMode={mode}
-            initialRules={rules}
-            onConnectRequest={() => void connectLink(!desktop)}
-          />
-        </div>
+        <p className="mt-3 text-sm font-semibold text-ink">
+          {configured || linked
+            ? `🟢 Activos · Resumen a las ${formatHoraPedido(rules.resumen.hora)} · ${mode === "recomendado" ? "Recomendado" : "Personalizado"}`
+            : "Sin configurar"}
+        </p>
+        <button
+          type="button"
+          className="mt-4 w-full rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
+          onClick={() => setAlertsOpen(true)}
+        >
+          Editar avisos
+        </button>
       </section>
 
+      {alertsOpen ? (
+        <AlertsModal
+          open
+          onClose={() => {
+            setAlertsOpen(false);
+            const draft = readAlertDraft();
+            if (draft) {
+              setConfigured(true);
+              setMode(draft.mode);
+              setRules(draft.rules);
+            } else if (linked) {
+              setConfigured(true);
+            }
+          }}
+          districtId={district.id}
+          districtName={district.name}
+          cropId={crop.id}
+          cropName={crop.name}
+          details={semaforo?.details ?? null}
+          hours={hours}
+          onFarmChange={setFarm}
+        />
+      ) : null}
     </main>
   );
 }

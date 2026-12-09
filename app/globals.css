@@ -846,6 +846,15 @@ button:disabled {
   bottom: 7.5rem;
 }
 
+.map-fullscreen .maplibregl-ctrl-attrib.maplibregl-compact {
+  min-height: 24px;
+  background: rgb(255 255 255 / 0.9);
+}
+
+.map-fullscreen .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-inner {
+  display: none;
+}
+
 /* Icono “Ir a mi chacra” alineado con el control de zoom (celular). */
 .map-chacra-btn {
   right: 0.5rem;

@@ -5,6 +5,9 @@ export type Crop = {
   name: string;
   pathogen: string;
   usesCanopy: boolean;
+  /** Descripción corta para tarjetas de elección. */
+  blurb: string;
+  /** Texto técnico legado (umbrales / ayuda). */
   watches: string;
 };
 
@@ -14,6 +17,7 @@ export const CROPS: Crop[] = [
     name: "Papa comercial",
     pathogen: "Rancha",
     usesCanopy: true,
+    blurb: "Papa para venta",
     watches: "Helada y rancha",
   },
   {
@@ -21,6 +25,7 @@ export const CROPS: Crop[] = [
     name: "Flores de corte",
     pathogen: "Moho gris",
     usesCanopy: true,
+    blurb: "Flores para corte",
     watches: "Helada y moho gris",
   },
   {
@@ -28,6 +33,7 @@ export const CROPS: Crop[] = [
     name: "Palta Hass de altura",
     pathogen: "Antracnosis",
     usesCanopy: false,
+    blurb: "Palta de altura",
     watches: "Helada y antracnosis",
   },
 ];

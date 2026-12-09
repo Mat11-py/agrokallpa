@@ -1,6 +1,6 @@
 import { CROP_THRESHOLDS } from "@/lib/crop-thresholds";
 import { SEMAFORO_LABEL } from "@/lib/glossary";
-import { formatHourAmPm, formatInt, formatTempC, rainPercent } from "@/lib/format";
+import { formatHourAmPm, formatHoursEs, formatInt, formatTempC, rainPercent } from "@/lib/format";
 import { highestLevel } from "@/lib/message";
 import type { CropId } from "@/lib/crops";
 import type { ForecastHour, Level, SemaforoDetails } from "@/lib/types";
@@ -63,7 +63,7 @@ export function mainRiskCard(
     return {
       kind: "hongo",
       level: details.s2.level,
-      phrase: `${details.s2.pathogen} en ${districtName}: ${SEMAFORO_LABEL[details.s2.level].toLowerCase()}. ${details.s2.streak_hours} h seguidas de humedad alta en los próximos 3 días.`,
+      phrase: `${details.s2.pathogen} en ${districtName}: ${SEMAFORO_LABEL[details.s2.level].toLowerCase()}. ${formatHoursEs(details.s2.streak_hours)} seguidas de humedad alta en los próximos 3 días.`,
     };
   }
   return {
@@ -71,8 +71,8 @@ export function mainRiskCard(
     level: rainLvl,
     phrase:
       rainLvl === "rojo"
-        ? `Lluvia fuerte hoy en ${districtName}: hasta ${formatInt(rainPeak)} % de chance. Protege tu cultivo.`
-        : `Posible lluvia hoy en ${districtName}: hasta ${formatInt(rainPeak)} % de chance. Hay que estar atento.`,
+        ? `Lluvia muy probable hoy en ${districtName}: hasta ${formatInt(rainPeak)} % de chance.`
+        : `Puede llover hoy en ${districtName}: hasta ${formatInt(rainPeak)} % de chance.`,
   };
 }
 
@@ -95,7 +95,7 @@ export function frostAdvice(details: SemaforoDetails) {
 }
 
 export function pathogenAdvice(details: SemaforoDetails) {
-  const base = `${details.s2.pathogen}: ${formatInt(details.s2.streak_hours)} horas seguidas de humedad alta en los próximos 3 días. ${SEMAFORO_LABEL[details.s2.level]}.`;
+  const base = `${details.s2.pathogen}: ${formatHoursEs(details.s2.streak_hours)} seguidas de humedad alta en los próximos 3 días. ${SEMAFORO_LABEL[details.s2.level]}.`;
   if (details.s2.rain_flag) {
     return `${base} Posible lluvia en 24 h: el producto de contacto se puede lavar.`;
   }

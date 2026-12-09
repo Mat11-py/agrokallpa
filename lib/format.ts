@@ -57,6 +57,18 @@ export function formatUpdatedFarmer(createdAt: string, nowMs: number) {
   return h < 1 ? "Actualizado hace menos de 1 h" : `Actualizado hace ${h} h`;
 }
 
+/** Cabecera móvil compacta: "Hace < 1 h". */
+export function formatUpdatedShort(createdAt: string, nowMs: number) {
+  const h = hoursSinceUpdate(createdAt, nowMs);
+  return h < 1 ? "Hace < 1 h" : `Hace ${h} h`;
+}
+
+/** "1 hora" / "2 horas". */
+export function formatHoursEs(n: number) {
+  const v = Math.max(0, Math.round(n));
+  return v === 1 ? "1 hora" : `${TEMP.format(v)} horas`;
+}
+
 /** Datos con más de 7 h: mostrar aviso discreto. */
 export function isStaleUpdate(createdAt: string, nowMs: number) {
   const created = Date.parse(createdAt);

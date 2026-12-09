@@ -27,6 +27,34 @@ function formatRemain(ms: number) {
   return `${m}:${String(r).padStart(2, "0")}`;
 }
 
+function StepBar({ phase }: { phase: 1 | 2 | 3 }) {
+  const items = [
+    { n: 1, label: "1 Conectar" },
+    { n: 2, label: "2 Avisos" },
+    { n: 3, label: "3 Listo" },
+  ] as const;
+  return (
+    <div className="flex flex-wrap items-center gap-2" aria-label={`Paso ${phase} de 3`}>
+      {items.map((item, i) => (
+        <div key={item.n} className="flex min-w-0 items-center gap-2">
+          {i > 0 ? <span className="hidden h-px w-4 bg-card-border sm:block" aria-hidden /> : null}
+          <span
+            className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${
+              phase === item.n
+                ? "bg-brand-green-900 text-white"
+                : phase > item.n
+                  ? "bg-brand-lime-soft text-brand-green-900"
+                  : "bg-cream text-ink-soft"
+            }`}
+          >
+            {item.label}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export type AlertsModalProps = {
   open: boolean;
   onClose: () => void;
@@ -55,6 +83,7 @@ export function AlertsModal({
   const [mode, setMode] = useState<"recomendado" | "personalizado">("recomendado");
   const [rules, setRules] = useState<AlertRulesTemplate>(recommendedRules());
   const [step, setStep] = useState<"connect" | "configure">("configure");
+  const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(open);
   const [linking, setLinking] = useState(false);
   const [linkUrl, setLinkUrl] = useState<string | null>(null);
@@ -79,6 +108,8 @@ export function AlertsModal({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
+    setLoading(true);
+    setReady(false);
     fetch("/api/account")
       .then((r) => r.json())
       .then((json: {
@@ -286,6 +317,8 @@ export function AlertsModal({
 
   if (!open) return null;
 
+  const phase: 1 | 2 | 3 = ready && linked ? 3 : step === "connect" && !linked ? 1 : 2;
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center lg:items-center lg:p-6" role="presentation">
       <button type="button" className="absolute inset-0 bg-ink/45" aria-label="Cerrar" onClick={onClose} />
@@ -296,7 +329,7 @@ export function AlertsModal({
         aria-labelledby="alerts-modal-title"
         className="relative z-10 flex max-h-[100dvh] w-full max-w-lg flex-col rounded-t-3xl bg-card shadow-[var(--shadow-card)] lg:max-h-[90vh] lg:rounded-3xl"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-card-border px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-b border-card-border px-6 py-4">
           <h2 id="alerts-modal-title" className="text-lg font-extrabold">
             Recibir avisos en Telegram
           </h2>
@@ -308,11 +341,12 @@ export function AlertsModal({
             Cerrar
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-6">
+          <StepBar phase={phase} />
           {loading ? (
             <div className="skeleton h-40 rounded-xl" aria-label="Cargando" />
           ) : step === "connect" && !linked ? (
-            <div className="space-y-4">
+            <div className="flex flex-col gap-4">
               <p className="text-sm text-ink-soft">
                 Conecta Telegram una sola vez. Guardamos solo el id de Telegram, el apodo y la chacra.
               </p>
@@ -325,15 +359,24 @@ export function AlertsModal({
                   onChange={(e) => setNickname(e.target.value)}
                 />
               </label>
-              <button
-                type="button"
-                className="telegram-connect disabled:opacity-60"
-                disabled={linking}
-                onClick={() => void connectLink(!desktop)}
-              >
-                <TelegramIcon />
-                {linking ? "Esperando Telegram…" : "Conectar con Telegram"}
-              </button>
+              <div className="flex flex-col gap-3">
+                <button
+                  type="button"
+                  className="telegram-connect w-full disabled:opacity-60"
+                  disabled={linking}
+                  onClick={() => void connectLink(!desktop)}
+                >
+                  <TelegramIcon />
+                  {linking ? "Esperando Telegram…" : "Conectar con Telegram"}
+                </button>
+                <button
+                  type="button"
+                  className="text-center text-sm font-extrabold text-brand-green-900 underline underline-offset-4"
+                  onClick={() => setStep("configure")}
+                >
+                  Configurar avisos primero
+                </button>
+              </div>
               {linking ? (
                 <div className="rounded-xl border border-card-border bg-cream p-3">
                   {linkUrl && desktop ? (
@@ -353,7 +396,7 @@ export function AlertsModal({
                       )}
                       <a
                         href={`tg://resolve?domain=${BOT}&start=link_${linkCode ?? ""}`}
-                        className="mt-3 inline-flex min-h-10 items-center justify-center rounded-xl border border-card-border px-3 text-sm font-extrabold text-brand-green-900"
+                        className="mt-3 inline-flex min-h-10 w-full items-center justify-center rounded-xl border border-card-border px-3 text-sm font-extrabold text-brand-green-900"
                       >
                         Abrir Telegram Desktop
                       </a>
@@ -361,7 +404,7 @@ export function AlertsModal({
                   ) : (
                     <p className="text-sm font-semibold text-ink-soft">Abre Telegram y confirma la conexión.</p>
                   )}
-                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                     <p className="text-sm font-extrabold">Quedan {formatRemain(remainMs)}</p>
                     <button
                       type="button"
@@ -374,13 +417,6 @@ export function AlertsModal({
                 </div>
               ) : null}
               {status ? <p className="text-sm font-semibold text-ink-soft">{status}</p> : null}
-              <button
-                type="button"
-                className="text-sm font-extrabold text-brand-green-900 underline"
-                onClick={() => setStep("configure")}
-              >
-                Configurar avisos primero
-              </button>
             </div>
           ) : (
             <AlertSettings
@@ -396,7 +432,10 @@ export function AlertsModal({
               initialRules={rules}
               onConnectRequest={() => setStep("connect")}
               onSaved={() => {
-                if (linked) clearAlertDraft();
+                if (linked) {
+                  clearAlertDraft();
+                  setReady(true);
+                }
               }}
             />
           )}

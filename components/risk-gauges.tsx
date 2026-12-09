@@ -246,16 +246,16 @@ export function FungusBar({
       <GaugeZones
         zones={zones}
         markerPct={pos}
-        markerLabel={`${streakHours} h seguidas`}
-        ariaLabel={`Barra de ${pathogen}: ${streakHours} horas seguidas`}
+        markerLabel={streakHours === 1 ? "1 hora seguida" : `${streakHours} horas seguidas`}
+        ariaLabel={`Barra de ${pathogen}: ${streakHours === 1 ? "1 hora" : `${streakHours} horas`} seguidas`}
       />
       <div className="mt-1 flex justify-between text-xs font-semibold text-ink-soft">
         <span>0 h</span>
-        <span className="font-extrabold text-ink">{streakHours} h</span>
+        <span className="font-extrabold text-ink">{streakHours === 1 ? "1 h" : `${streakHours} h`}</span>
         <span>12+ h</span>
       </div>
       <p className="mt-2 text-sm font-semibold leading-snug text-ink">
-        La racha más larga será de {streakHours} horas. Necesita {need} horas o más.
+        La racha más larga será de {streakHours === 1 ? "1 hora" : `${streakHours} horas`}. Necesita {need === 1 ? "1 hora" : `${need} horas`} o más.
       </p>
     </div>
   );

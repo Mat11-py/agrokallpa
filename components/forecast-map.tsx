@@ -13,6 +13,7 @@ import {
 
 setWorkerUrl("/maplibre-gl-worker.mjs");
 import "maplibre-gl/dist/maplibre-gl.css";
+import { cellPolygon } from "@/lib/district-geo";
 import { DISTRICTS } from "@/lib/districts";
 
 /** Nombres de nuestros distritos (con y sin tilde) para ocultarlos en el mapa base. */
@@ -242,7 +243,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
           }
         }
       });
-      for (const id of ["ak-towns-dot", "ak-towns-label"]) {
+      for (const id of ["ak-cell-fill", "ak-cell-outline", "ak-towns-dot", "ak-towns-label"]) {
         if (map.getLayer(id)) {
           try {
             map.moveLayer(id);
@@ -360,14 +361,41 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         }
       });
 
+      const selected = DISTRICTS.find((d) => d.id === selectedDistrict) ?? DISTRICTS[0]!;
+      map.addSource("ak-cell", {
+        type: "geojson",
+        data: {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              properties: {},
+              geometry: { type: "Polygon", coordinates: [cellPolygon(selected.row, selected.col)] },
+            },
+          ],
+        },
+      });
+      map.addLayer({
+        id: "ak-cell-fill",
+        type: "fill",
+        source: "ak-cell",
+        paint: { "fill-color": "#78C000", "fill-opacity": 0.28 },
+      });
+      map.addLayer({
+        id: "ak-cell-outline",
+        type: "line",
+        source: "ak-cell",
+        paint: { "line-color": "#00540C", "line-width": 1.5 },
+      });
+
       map.addSource("ak-towns", { type: "geojson", data: townsGeoJson(null, "t_c", 0, selectedDistrict) });
       map.addLayer({
         id: "ak-towns-dot",
         type: "circle",
         source: "ak-towns",
         paint: {
-          "circle-radius": ["case", ["==", ["get", "active"], 1], 5, 4],
-          "circle-color": ["case", ["==", ["get", "active"], 1], "#78C000", "#1B1B1B"],
+          "circle-radius": ["case", ["==", ["get", "active"], 1], 7, 4],
+          "circle-color": ["case", ["==", ["get", "active"], 1], "#00540C", "#1B1B1B"],
           "circle-stroke-width": 1.5,
           "circle-stroke-color": "#FFFFFF",
         },
@@ -412,7 +440,7 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
           }
         }
       });
-      for (const id of ["ak-towns-dot", "ak-towns-label"]) {
+      for (const id of ["ak-cell-fill", "ak-cell-outline", "ak-towns-dot", "ak-towns-label"]) {
         try {
           map.moveLayer(id);
         } catch {
@@ -516,7 +544,22 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
     const map = mapRef.current;
     if (!map) return;
     const active = DISTRICTS.find((d) => d.id === selectedDistrict);
-    if (active) map.easeTo({ center: [active.lon, active.lat], duration: 450 });
+    if (active) {
+      map.easeTo({ center: [active.lon, active.lat], zoom: Math.max(map.getZoom(), 9), duration: 450 });
+      const cellSrc = map.getSource("ak-cell") as GeoJSONSource | undefined;
+      if (cellSrc) {
+        cellSrc.setData({
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              properties: {},
+              geometry: { type: "Polygon", coordinates: [cellPolygon(active.row, active.col)] },
+            },
+          ],
+        });
+      }
+    }
     updateTowns();
   }, [selectedDistrict]);
 
@@ -717,18 +760,18 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
         </div>
       ) : null}
 
-      {/* Capas: columna en escritorio; fila deslizable arriba en celular */}
+      {/* Capas: columna en escritorio; chips blancos arriba en celular */}
       <div className="absolute inset-x-0 top-0 z-20 md:inset-x-auto md:left-3 md:top-3 md:right-auto">
-        <div className="flex gap-1.5 overflow-x-auto px-2 py-2 scrollbar-none md:flex-col md:overflow-visible md:px-0 md:py-0">
+        <div className="flex gap-2 overflow-x-auto px-3 py-3 scrollbar-none md:flex-col md:gap-1.5 md:overflow-visible md:px-0 md:py-0">
           {VARS.map((item) => (
             <button
               key={item.id}
               type="button"
               aria-pressed={variable === item.id && !compareOn}
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-left text-[11px] font-extrabold shadow-sm transition-colors duration-150 md:gap-1.5 md:px-3 md:py-2 md:text-xs ${
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-2 text-left text-[11px] font-extrabold shadow-[0_4px_14px_rgb(20_48_27/0.12)] transition-colors duration-150 md:gap-1.5 md:px-3 md:py-2 md:text-xs md:shadow-sm ${
                 variable === item.id && !compareOn
-                  ? "border-brand-green-900 bg-brand-lime-soft text-brand-green-900"
-                  : "border-white/80 bg-card/95 text-ink"
+                  ? "border-brand-green-900 bg-white text-brand-green-900"
+                  : "border-white bg-white text-ink"
               }`}
               onClick={() => {
                 setCompareOn(false);
@@ -742,8 +785,8 @@ export function ForecastMap({ selectedDistrict, onSelectDistrict }: Props) {
           <button
             type="button"
             aria-pressed={compareOn}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-extrabold shadow-sm md:gap-1.5 md:px-3 md:py-2 md:text-xs ${
-              compareOn ? "border-brand-green-900 bg-brand-lime-soft text-brand-green-900" : "border-white/80 bg-card/95"
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-2 text-[11px] font-extrabold shadow-[0_4px_14px_rgb(20_48_27/0.12)] md:gap-1.5 md:px-3 md:py-2 md:text-xs md:shadow-sm ${
+              compareOn ? "border-brand-green-900 bg-white text-brand-green-900" : "border-white bg-white text-ink"
             }`}
             onClick={() => {
               setCompareOn(true);

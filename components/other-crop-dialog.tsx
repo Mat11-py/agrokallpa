@@ -2,7 +2,12 @@
 
 import { useRef, useState } from "react";
 
-export function OtherCropDialog({ districtId }: { districtId: string }) {
+type Props = {
+  districtId: string;
+  variant?: "link" | "card";
+};
+
+export function OtherCropDialog({ districtId, variant = "link" }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [crop, setCrop] = useState("");
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -36,9 +41,22 @@ export function OtherCropDialog({ districtId }: { districtId: string }) {
 
   return (
     <>
-      <button type="button" className="text-sm font-bold text-brand-green-900 underline underline-offset-4" onClick={open}>
-        ¿Otro cultivo?
-      </button>
+      {variant === "card" ? (
+        <button
+          type="button"
+          onClick={open}
+          className="farm-option relative flex min-h-[8.5rem] flex-col items-center justify-center gap-2 p-4 text-center"
+        >
+          <span className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-dashed border-card-border text-3xl font-light leading-none text-brand-green-900">
+            +
+          </span>
+          <span className="text-base font-extrabold text-brand-green-900">Otro cultivo</span>
+        </button>
+      ) : (
+        <button type="button" className="text-sm font-bold text-brand-green-900 underline underline-offset-4" onClick={open}>
+          ¿Otro cultivo?
+        </button>
+      )}
       <dialog
         ref={dialogRef}
         className="w-[min(28rem,calc(100%-2rem))] rounded-2xl border-0 bg-card p-0 text-ink shadow-[var(--shadow-card)] backdrop:bg-[rgb(20_48_27_/_0.4)]"
