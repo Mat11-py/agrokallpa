@@ -10,13 +10,15 @@ import {
   latLonToCell,
   nearestDistrict,
 } from "@/lib/district-geo";
-import { DISTRICTS, ZONE_LABEL } from "@/lib/districts";
+import { DISTRICTS, ZONE_LABEL, getDistrict } from "@/lib/districts";
+import { formatMeters } from "@/lib/format";
 
 setWorkerUrl("/maplibre-gl-worker.mjs");
 
 type Props = {
   selectedId: string;
   onSelect: (id: string) => void;
+  className?: string;
 };
 
 const BOUNDS: [[number, number], [number, number]] = [
@@ -58,7 +60,7 @@ function emptyCellFc() {
   };
 }
 
-function hoverCellFc(row: number, col: number, id: string) {
+function cellFc(row: number, col: number, id: string) {
   return {
     type: "FeatureCollection" as const,
     features: [
@@ -110,7 +112,6 @@ function gridLinesGeoJson() {
   return { type: "FeatureCollection" as const, features };
 }
 
-/** Máscara crema fuera del dominio WRF (polígono mundo con agujero). */
 function maskGeoJson() {
   const ringOuter: [number, number][] = [
     [-180, -85],
@@ -138,12 +139,13 @@ function maskGeoJson() {
   };
 }
 
-export function DistrictGridMap({ selectedId, onSelect }: Props) {
+export function DistrictGridMap({ selectedId, onSelect, className = "" }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
   const onSelectRef = useRef(onSelect);
   const selectedRef = useRef(selectedId);
   const hoverIdRef = useRef<string | null>(null);
+  const readyRef = useRef(false);
   useEffect(() => {
     onSelectRef.current = onSelect;
   }, [onSelect]);
@@ -167,10 +169,17 @@ export function DistrictGridMap({ selectedId, onSelect }: Props) {
     noticeTimer.current = setTimeout(() => setNotice(null), 2800);
   }
 
+  function setSelectedCell(map: Map, id: string) {
+    const d = getDistrict(id);
+    const src = map.getSource("selected-cell") as GeoJSONSource | undefined;
+    if (src) src.setData(cellFc(d.row, d.col, d.id));
+  }
+
   useEffect(() => {
     if (!hostRef.current || mapRef.current) return;
+    const host = hostRef.current;
     const map = new Map({
-      container: hostRef.current,
+      container: host,
       style: "https://tiles.openfreemap.org/styles/positron",
       bounds: BOUNDS,
       fitBoundsOptions: { padding: 28, duration: 0 },
@@ -182,8 +191,13 @@ export function DistrictGridMap({ selectedId, onSelect }: Props) {
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
     mapRef.current = map;
 
+    const ro = new ResizeObserver(() => map.resize());
+    ro.observe(host);
+
     map.on("load", () => {
+      readyRef.current = true;
       map.fitBounds(BOUNDS, { padding: 28, duration: 0 });
+      map.resize();
 
       map.addSource("terrain-dem", {
         type: "raster-dem",
@@ -213,13 +227,6 @@ export function DistrictGridMap({ selectedId, onSelect }: Props) {
             /* ignore */
           }
         }
-        if (layer.type === "line" && (id.includes("boundary") || id.includes("admin"))) {
-          try {
-            map.setPaintProperty(layer.id, "line-opacity", 0.35);
-          } catch {
-            /* ignore */
-          }
-        }
       });
 
       map.addSource("domain-mask", { type: "geojson", data: maskGeoJson() });
@@ -236,6 +243,20 @@ export function DistrictGridMap({ selectedId, onSelect }: Props) {
         type: "line",
         source: "grid-lines",
         paint: { "line-color": "#FFFFFF", "line-opacity": 0.4, "line-width": 1 },
+      });
+
+      map.addSource("selected-cell", { type: "geojson", data: emptyCellFc() });
+      map.addLayer({
+        id: "selected-fill",
+        type: "fill",
+        source: "selected-cell",
+        paint: { "fill-color": "#78C000", "fill-opacity": 0.35 },
+      });
+      map.addLayer({
+        id: "selected-outline",
+        type: "line",
+        source: "selected-cell",
+        paint: { "line-color": "#00540C", "line-width": 1.5 },
       });
 
       map.addSource("hover-cell", { type: "geojson", data: emptyCellFc() });
@@ -292,6 +313,10 @@ export function DistrictGridMap({ selectedId, onSelect }: Props) {
           "text-halo-width": 2,
         },
       });
+
+      setSelectedCell(map, selectedRef.current);
+      const d0 = getDistrict(selectedRef.current);
+      map.flyTo({ center: [d0.lon, d0.lat], zoom: 10, duration: 800 });
     });
 
     function syncPoints(hoverId: string | null) {
@@ -324,7 +349,7 @@ export function DistrictGridMap({ selectedId, onSelect }: Props) {
       if (hoverIdRef.current !== hit.id) {
         hoverIdRef.current = hit.id;
         const src = map.getSource("hover-cell") as GeoJSONSource | undefined;
-        if (src) src.setData(hoverCellFc(row, col, hit.id));
+        if (src) src.setData(cellFc(row, col, hit.id));
         syncPoints(hit.id);
       }
       map.getCanvas().style.cursor = "pointer";
@@ -356,6 +381,8 @@ export function DistrictGridMap({ selectedId, onSelect }: Props) {
 
     return () => {
       if (noticeTimer.current) clearTimeout(noticeTimer.current);
+      ro.disconnect();
+      readyRef.current = false;
       map.remove();
       mapRef.current = null;
     };
@@ -363,15 +390,18 @@ export function DistrictGridMap({ selectedId, onSelect }: Props) {
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map?.getSource("district-points")) return;
-    (map.getSource("district-points") as GeoJSONSource).setData(
+    if (!map || !readyRef.current) return;
+    const d = getDistrict(selectedId);
+    (map.getSource("district-points") as GeoJSONSource | undefined)?.setData(
       pointsGeoJson(selectedId, hoverIdRef.current),
     );
+    setSelectedCell(map, selectedId);
+    map.flyTo({ center: [d.lon, d.lat], zoom: 10, duration: 800 });
   }, [selectedId]);
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-card-border">
-      <div ref={hostRef} className="h-[360px] w-full" />
+    <div className={`relative min-h-0 overflow-hidden rounded-xl border border-card-border ${className}`}>
+      <div ref={hostRef} className="h-full min-h-[280px] w-full" />
       {tip ? (
         <div
           className="pointer-events-none absolute z-10 max-w-[13rem] -translate-x-1/2 -translate-y-full rounded-xl bg-white px-3 py-2.5 shadow-[0_8px_24px_rgb(20_48_27/0.12)]"
@@ -379,7 +409,7 @@ export function DistrictGridMap({ selectedId, onSelect }: Props) {
         >
           <p className="text-[15px] font-extrabold leading-tight text-ink">{tip.name}</p>
           <p className="mt-0.5 text-xs font-semibold text-ink-soft">
-            {tip.elevation} m · {tip.zone}
+            {formatMeters(tip.elevation)} · {tip.zone}
           </p>
         </div>
       ) : null}

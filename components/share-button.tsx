@@ -86,7 +86,7 @@ export function ShareButton({
 
   const btnClass =
     variant === "row"
-      ? "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#ECE6D8] bg-white px-2 text-sm font-extrabold text-[#00540C]"
+      ? "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#00540C] bg-white px-2 text-sm font-extrabold text-[#00540C]"
       : variant === "chip"
         ? "inline-flex min-h-9 items-center gap-1.5 rounded-full border border-card-border px-3 text-xs font-extrabold text-brand-green-900"
         : "inline-flex h-11 w-11 items-center justify-center rounded-xl border border-card-border text-brand-green-900";

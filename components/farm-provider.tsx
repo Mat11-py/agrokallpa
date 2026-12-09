@@ -4,7 +4,13 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { usePathname, useSearchParams } from "next/navigation";
 import { getCrop, type CropId } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
-import { readFarmSelection, readOnboarded, writeFarmSelection, writeOnboarded } from "@/lib/farm-storage";
+import {
+  clearLocalSession,
+  readFarmSelection,
+  readOnboarded,
+  writeFarmSelection,
+  writeOnboarded,
+} from "@/lib/farm-storage";
 import type { ConsultBundle } from "@/lib/types";
 
 type FarmContextValue = {
@@ -15,7 +21,11 @@ type FarmContextValue = {
   pickerOpen: boolean;
   setPickerOpen: (open: boolean) => void;
   showOnboarding: boolean;
+  hasSavedFarm: boolean;
   finishOnboarding: (districtId: string, cropId: CropId) => void;
+  dismissOnboarding: () => void;
+  openOnboarding: () => void;
+  restartSession: () => void;
 };
 
 const FarmContext = createContext<FarmContextValue | null>(null);
@@ -27,9 +37,27 @@ export function FarmProvider({ bundle, children }: { bundle: ConsultBundle; chil
   const [cropId, setCropId] = useState(() => getCrop(params.get("c") ?? undefined).id);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [hasSavedFarm, setHasSavedFarm] = useState(false);
 
   useEffect(() => {
+    const inicio = params.get("inicio") === "1";
     const fromUrl = params.get("d") || params.get("c");
+
+    if (inicio) {
+      setShowOnboarding(true);
+      const saved = readFarmSelection();
+      setHasSavedFarm(Boolean(saved || readOnboarded()));
+      if (saved) {
+        setDistrictId(saved.districtId);
+        setCropId(saved.cropId);
+      }
+      const q = new URLSearchParams(params.toString());
+      q.delete("inicio");
+      const next = q.toString();
+      window.history.replaceState(null, "", next ? `${pathname}?${next}` : pathname);
+      return;
+    }
+
     if (fromUrl) {
       const nextD = getDistrict(params.get("d") ?? undefined).id;
       const nextC = getCrop(params.get("c") ?? undefined).id;
@@ -37,17 +65,22 @@ export function FarmProvider({ bundle, children }: { bundle: ConsultBundle; chil
       setCropId(nextC);
       writeFarmSelection({ districtId: nextD, cropId: nextC });
       writeOnboarded();
+      setHasSavedFarm(true);
       setShowOnboarding(false);
       return;
     }
+
     const saved = readFarmSelection();
     if (saved) {
       setDistrictId(saved.districtId);
       setCropId(saved.cropId);
+      setHasSavedFarm(true);
       const q = new URLSearchParams();
       q.set("d", saved.districtId);
       q.set("c", saved.cropId);
       window.history.replaceState(null, "", `${pathname}?${q.toString()}`);
+    } else {
+      setHasSavedFarm(false);
     }
     if (!readOnboarded() && !saved) setShowOnboarding(true);
   }, [params, pathname]);
@@ -58,6 +91,7 @@ export function FarmProvider({ bundle, children }: { bundle: ConsultBundle; chil
     setDistrictId(d);
     setCropId(c);
     writeFarmSelection({ districtId: d, cropId: c });
+    setHasSavedFarm(true);
     const q = new URLSearchParams();
     q.set("d", d);
     q.set("c", c);
@@ -70,6 +104,22 @@ export function FarmProvider({ bundle, children }: { bundle: ConsultBundle; chil
     setShowOnboarding(false);
   }
 
+  function dismissOnboarding() {
+    setShowOnboarding(false);
+  }
+
+  function openOnboarding() {
+    setShowOnboarding(true);
+  }
+
+  function restartSession() {
+    clearLocalSession();
+    setHasSavedFarm(false);
+    setPickerOpen(false);
+    setShowOnboarding(true);
+    window.history.replaceState(null, "", pathname);
+  }
+
   const value = useMemo(
     () => ({
       bundle,
@@ -79,9 +129,13 @@ export function FarmProvider({ bundle, children }: { bundle: ConsultBundle; chil
       pickerOpen,
       setPickerOpen,
       showOnboarding,
+      hasSavedFarm,
       finishOnboarding,
+      dismissOnboarding,
+      openOnboarding,
+      restartSession,
     }),
-    [bundle, cropId, districtId, pickerOpen, showOnboarding, pathname],
+    [bundle, cropId, districtId, pickerOpen, showOnboarding, hasSavedFarm, pathname],
   );
 
   return <FarmContext.Provider value={value}>{children}</FarmContext.Provider>;

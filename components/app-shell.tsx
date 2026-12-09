@@ -84,8 +84,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </span>
           <span className="min-w-0">
             <span className="block truncate text-sm font-extrabold">{nickname || "Tu perfil"}</span>
+            <span className="mt-0.5 block truncate text-xs font-semibold text-ink-soft">
+              {district.name} · {crop.name}
+            </span>
             <span className="mt-0.5 block text-xs font-semibold text-ink-soft">
-              {linked ? "🟢 Telegram conectado" : "Sin conectar"}
+              {linked ? "🟢 Telegram conectado" : "Telegram sin conectar"}
             </span>
           </span>
         </Link>
@@ -107,15 +110,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        <div className="card mt-auto shrink-0 p-3">
-          <p className="text-xs font-bold uppercase tracking-wide text-ink-soft">Tu chacra</p>
-          <p className="mt-1 text-sm font-extrabold">
-            {district.name} · {crop.name}
-          </p>
-          <button type="button" className="mt-3 w-full rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900" onClick={() => setPickerOpen(true)}>
-            Cambiar
-          </button>
-        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">

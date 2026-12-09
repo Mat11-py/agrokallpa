@@ -10,7 +10,7 @@ import { IconFrost, IconLeaf, LevelIcon } from "@/components/icons";
 import { FrostThermometer, FungusBar } from "@/components/risk-gauges";
 import { ShareButton } from "@/components/share-button";
 import { CROP_THRESHOLDS } from "@/lib/crop-thresholds";
-import { mainRiskCard, pathogenAdvice } from "@/lib/farm-copy";
+import { mainRiskCard, pathogenAdvice, rainInfoToday } from "@/lib/farm-copy";
 import {
   buildDayWindows,
   endOfHourIso,
@@ -19,7 +19,7 @@ import {
   windPhrase,
   windSpeed,
 } from "@/lib/forecast-day";
-import { formatHourAmPm, formatTempC, rainPercent } from "@/lib/format";
+import { formatHourAmPm, formatMeters, formatPercent, formatTempC, rainPercent } from "@/lib/format";
 import { GLOSSARY, SEMAFORO_LABEL, pathogenTerm } from "@/lib/glossary";
 import { getCrop } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
@@ -35,17 +35,18 @@ function PdfIcon({ className }: { className?: string }) {
   );
 }
 
-function MapIcon({ className }: { className?: string }) {
+function DropIcon({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M9 4 3 6.5v13L9 17l6 2.5L21 17V4l-6 2.5L9 4Z" />
-      <path d="M9 4v13M15 6.5v13" />
+    <svg viewBox="0 0 24 24" className={className} aria-hidden fill="currentColor">
+      <path d="M12 3c0 0-7 8.2-7 12.2A7 7 0 0 0 12 22a7 7 0 0 0 7-6.8C19 11.2 12 3 12 3Z" />
     </svg>
   );
 }
 
-const ACTION_SECONDARY =
-  "inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-[#ECE6D8] bg-white px-2 text-sm font-extrabold text-[#00540C]";
+const ACTION_OUTLINE =
+  "inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-[#00540C] bg-white px-2 text-sm font-extrabold text-[#00540C]";
+const ACTION_TEXT =
+  "inline-flex h-12 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-extrabold text-[#00540C]";
 
 export function HomeBoard() {
   const { bundle, districtId, cropId, setFarm } = useFarm();
@@ -90,8 +91,10 @@ export function HomeBoard() {
   );
 
   const dayCard = useMemo(() => {
-    // Solo tramo diurno 6 a. m. – 6 p. m. (hora Perú).
-    const daylight = todayHours.filter((h) => {
+    const peNow = peruHour(new Date(nowMs).toISOString());
+    const useTomorrow = peNow >= 18;
+    const source = useTomorrow ? windows[1]?.hours ?? [] : windows[0]?.hours ?? [];
+    const daylight = source.filter((h) => {
       const hr = peruHour(h.valid_utc);
       return hr >= 6 && hr < 18;
     });
@@ -107,24 +110,41 @@ export function HomeBoard() {
       const startH = formatHourAmPm(daylight[band.start]!.valid_utc);
       const endH = formatHourAmPm(endOfHourIso(daylight[band.end]!.valid_utc));
       const pct = rainPercent(daylight[band.peak]!.precip_prob);
-      rainText = `Lluvia más probable entre ${startH} y ${endH} (${pct} %).`;
+      rainText = `Lluvia más probable entre ${startH} y ${endH} (${formatPercent(pct)}).`;
     } else {
       let peak = daylight[0]!;
       for (const h of daylight) {
         if (rainPercent(h.precip_prob) > rainPercent(peak.precip_prob)) peak = h;
       }
       const pct = rainPercent(peak.precip_prob);
-      if (pct >= 20) rainText = `La mayor chance es ${pct} % a las ${formatHourAmPm(peak.valid_utc)}.`;
+      if (pct >= 20) rainText = `La mayor chance es ${formatPercent(pct)} a las ${formatHourAmPm(peak.valid_utc)}.`;
     }
     return {
+      title: useTomorrow ? "Mañana de día" : "Hoy de día",
+      subtitle: useTomorrow
+        ? "Máxima, lluvia y viento mañana de 6 a. m. a 6 p. m."
+        : "Máxima, lluvia y viento de 6 a. m. a 6 p. m.",
       max: warmest.t_c,
       maxHour: warmest.valid_utc,
       rainText,
       windText: windPhrase(windAvg),
     };
-  }, [todayHours]);
+  }, [windows, nowMs]);
 
-  if (!semaforo) {
+  const details = semaforo?.details ?? null;
+  const short = CROP_THRESHOLDS[crop.id].shortName;
+  const main = details
+    ? mainRiskCard(district.name, details, todayHours, short)
+    : { kind: "tranquilo" as const, level: "verde" as const, phrase: "" };
+  const rainInfo = rainInfoToday(todayHours);
+  const top = main.level;
+
+  useEffect(() => {
+    if (!details) return;
+    document.title = `${SEMAFORO_LABEL[top]} · ${district.name} · ${crop.name} · AgroKallpa`;
+  }, [details, top, district.name, crop.name]);
+
+  if (!semaforo || !details) {
     return (
       <main id="contenido" className="mx-auto w-full max-w-5xl px-4 py-8">
         <div className="card p-5">
@@ -135,17 +155,12 @@ export function HomeBoard() {
     );
   }
 
-  const details = semaforo.details;
-  const short = CROP_THRESHOLDS[crop.id].shortName;
-  const main = mainRiskCard(district.name, details, todayHours, short);
-  const top = main.level;
   const frostMarkTemp = details.s1.t_min_2m;
   const phrase = main.phrase;
   const frostPhrase = `Helada: ${SEMAFORO_LABEL[details.s1.level]} · ${formatTempC(details.s1.t_min_2m)} a las ${formatHourAmPm(details.s1.t_min_hour_pe)}`;
   const fungusPhrase = `${details.s2.pathogen}: ${SEMAFORO_LABEL[details.s2.level]} · ${details.s2.streak_hours === 1 ? "1 hora" : `${details.s2.streak_hours} horas`} de humedad`;
 
-  const HeroIcon =
-    main.kind === "hongo" ? IconLeaf : main.kind === "lluvia" ? IconLeaf : IconFrost;
+  const HeroIcon = main.kind === "hongo" ? IconLeaf : IconFrost;
 
   return (
     <main id="contenido" className="mx-auto w-full max-w-5xl px-4 py-5 sm:py-8">
@@ -163,8 +178,16 @@ export function HomeBoard() {
                 <HeroIcon className="h-7 w-7 text-brand-blue-700" />
               </div>
             </div>
+            {rainInfo.show ? (
+              <p className="mt-3 flex items-start gap-2 text-sm font-semibold text-ink">
+                <DropIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue-700" />
+                <span className="min-w-0">
+                  {rainInfo.text} <HelpTip term="lluvia" />
+                </span>
+              </p>
+            ) : null}
             <p className="mt-2 text-sm font-semibold text-ink-soft">
-              {district.name} · {crop.name} · {district.elevationM} m
+              {district.name} · {crop.name} · {formatMeters(district.elevationM)}
             </p>
           </div>
           <div className="hidden rounded-2xl bg-card/80 p-3 shadow-[var(--shadow-card)] sm:block">
@@ -175,8 +198,8 @@ export function HomeBoard() {
 
       {dayCard ? (
         <section className="card mt-4 p-4 sm:p-5">
-          <h2 className="text-lg font-extrabold">Hoy de día</h2>
-          <p className="mt-1 text-sm text-ink-soft">Máxima, lluvia y viento en el tramo de hoy</p>
+          <h2 className="text-lg font-extrabold">{dayCard.title}</h2>
+          <p className="mt-1 text-sm text-ink-soft">{dayCard.subtitle}</p>
           <dl className="mt-4 grid gap-3 sm:grid-cols-3">
             <div>
               <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">Máxima</dt>
@@ -184,7 +207,9 @@ export function HomeBoard() {
               <dd className="text-sm font-semibold text-ink-soft">a las {formatHourAmPm(dayCard.maxHour)}</dd>
             </div>
             <div>
-              <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">Lluvia</dt>
+              <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">
+                Lluvia <HelpTip term="lluvia" />
+              </dt>
               <dd className="mt-1 text-sm font-semibold leading-snug">{dayCard.rainText}</dd>
             </div>
             <div>
@@ -304,10 +329,10 @@ export function HomeBoard() {
         </div>
       </section>
 
-      <div className="mt-6 grid grid-cols-3 gap-2 lg:grid-cols-[2fr_1fr_1fr_1fr]">
+      <div className="mt-6 grid grid-cols-2 gap-2 lg:grid-cols-4">
         <button
           type="button"
-          className="telegram-cta col-span-3 h-12 !min-h-12 rounded-xl lg:col-span-1"
+          className="inline-flex h-12 items-center justify-center rounded-xl bg-[#FC8400] px-3 text-sm font-extrabold text-white"
           onClick={() => setAlertsOpen(true)}
         >
           {linked ? "🟢 Avisos activos · Editar" : "Recibir avisos en Telegram"}
@@ -322,13 +347,13 @@ export function HomeBoard() {
           cropName={crop.name}
           phrase={phrase}
         />
-        <a className={ACTION_SECONDARY} href={`/api/report?d=${district.id}&c=${crop.id}`} aria-label="Descargar PDF">
-          <PdfIcon className="h-5 w-5 shrink-0 text-[#00540C]" />
+        <a className={ACTION_OUTLINE} href={`/api/report?d=${district.id}&c=${crop.id}`} aria-label="Descargar PDF">
+          <PdfIcon className="h-5 w-5 shrink-0" />
           <span>PDF</span>
         </a>
-        <Link href={`/mapa?d=${districtId}&c=${cropId}`} className={ACTION_SECONDARY}>
-          <MapIcon className="h-5 w-5 shrink-0 text-[#00540C]" />
+        <Link href={`/mapa?d=${districtId}&c=${cropId}`} className={ACTION_TEXT}>
           <span>Ver mapa</span>
+          <span aria-hidden>→</span>
         </Link>
       </div>
 

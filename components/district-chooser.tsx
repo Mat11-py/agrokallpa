@@ -1,29 +1,38 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FarmOption } from "@/components/farm-option";
 import { formatKm, inDomain, nearestDistrict } from "@/lib/district-geo";
 import { districtsByZone } from "@/lib/districts";
+import { formatMeters } from "@/lib/format";
 
 const DistrictGridMap = dynamic(
   () => import("@/components/district-grid-map").then((m) => m.DistrictGridMap),
   {
     ssr: false,
-    loading: () => <div className="skeleton h-[360px] w-full rounded-xl" aria-label="Cargando mapa" />,
+    loading: () => <div className="skeleton h-full min-h-[280px] w-full rounded-xl" aria-label="Cargando mapa" />,
   },
 );
 
 type Props = {
   selectedId: string;
   onSelect: (id: string) => void;
+  /** Llena el alto disponible del padre (onboarding / picker). */
+  fill?: boolean;
 };
 
-export function DistrictChooser({ selectedId, onSelect }: Props) {
+export function DistrictChooser({ selectedId, onSelect, fill = false }: Props) {
   const [geoNote, setGeoNote] = useState<string | null>(null);
   const [geoBusy, setGeoBusy] = useState(false);
   const [mobileTab, setMobileTab] = useState<"mapa" | "lista">("mapa");
+  const itemRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const groups = districtsByZone();
+
+  useEffect(() => {
+    const el = itemRefs.current[selectedId];
+    if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [selectedId]);
 
   function useLocation() {
     if (!navigator.geolocation) {
@@ -62,10 +71,17 @@ export function DistrictChooser({ selectedId, onSelect }: Props) {
           <p className="text-xs font-extrabold uppercase tracking-wide text-ink-soft">{g.label}</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
             {g.items.map((item) => (
-              <FarmOption key={item.id} selected={item.id === selectedId} onSelect={() => onSelect(item.id)}>
-                <span className="block pr-5 text-sm font-extrabold">{item.name}</span>
-                <span className="mt-1 block text-xs font-semibold text-ink-soft">{item.elevationM} m</span>
-              </FarmOption>
+              <div
+                key={item.id}
+                ref={(node) => {
+                  itemRefs.current[item.id] = node;
+                }}
+              >
+                <FarmOption selected={item.id === selectedId} onSelect={() => onSelect(item.id)}>
+                  <span className="block pr-5 text-sm font-extrabold">{item.name}</span>
+                  <span className="mt-1 block text-xs font-semibold text-ink-soft">{formatMeters(item.elevationM)}</span>
+                </FarmOption>
+              </div>
             ))}
           </div>
         </div>
@@ -73,11 +89,13 @@ export function DistrictChooser({ selectedId, onSelect }: Props) {
     </div>
   );
 
+  const shell = fill ? "flex h-full min-h-0 flex-col gap-3" : "flex flex-col gap-3";
+
   return (
-    <div className="space-y-3">
+    <div className={shell}>
       <button
         type="button"
-        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-green-900 px-4 py-3 text-sm font-extrabold text-white disabled:opacity-60 sm:w-auto"
+        className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-green-900 px-4 py-3 text-sm font-extrabold text-white disabled:opacity-60 sm:w-auto"
         disabled={geoBusy}
         onClick={useLocation}
       >
@@ -88,9 +106,9 @@ export function DistrictChooser({ selectedId, onSelect }: Props) {
         </svg>
         {geoBusy ? "Buscando…" : "Usar mi ubicación"}
       </button>
-      {geoNote ? <p className="text-sm font-semibold text-ink-soft">{geoNote}</p> : null}
+      {geoNote ? <p className="shrink-0 text-sm font-semibold text-ink-soft">{geoNote}</p> : null}
 
-      <div className="flex gap-2 lg:hidden" role="tablist" aria-label="Vista de lugares">
+      <div className="flex shrink-0 gap-2 lg:hidden" role="tablist" aria-label="Vista de lugares">
         {(
           [
             { id: "mapa" as const, label: "Mapa" },
@@ -114,16 +132,16 @@ export function DistrictChooser({ selectedId, onSelect }: Props) {
         ))}
       </div>
 
-      <div className="hidden gap-4 lg:grid lg:grid-cols-2">
-        <DistrictGridMap selectedId={selectedId} onSelect={onSelect} />
-        <div className="max-h-[360px] overflow-y-auto pr-1">{list}</div>
+      <div className={`hidden min-h-0 flex-1 gap-4 lg:grid lg:grid-cols-[3fr_2fr] ${fill ? "" : "lg:min-h-[360px]"}`}>
+        <DistrictGridMap selectedId={selectedId} onSelect={onSelect} className="h-full min-h-[360px]" />
+        <div className="h-full min-h-0 overflow-y-auto pr-1">{list}</div>
       </div>
 
-      <div className="lg:hidden">
+      <div className={`min-h-0 flex-1 lg:hidden ${fill ? "" : "min-h-[320px]"}`}>
         {mobileTab === "mapa" ? (
-          <DistrictGridMap selectedId={selectedId} onSelect={onSelect} />
+          <DistrictGridMap selectedId={selectedId} onSelect={onSelect} className="h-full min-h-[320px]" />
         ) : (
-          list
+          <div className="h-full overflow-y-auto">{list}</div>
         )}
       </div>
     </div>

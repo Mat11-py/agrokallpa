@@ -27,7 +27,10 @@ export const GLOSSARY = {
   antracnosis: "El hongo que más ataca a tu cultivo cuando hay mucha humedad.",
   "frio-madrugada":
     "La temperatura más baja de la próxima noche en cada lugar. Azul y morado: riesgo de helada.",
-  "prob-lluvia": "De cada 10 días como este, en cuántos llovería. 80 %: casi seguro.",
+  "prob-lluvia":
+    "Viene del pronóstico global; cuenta cualquier lluvia, aunque sea poca.",
+  lluvia:
+    "Viene del pronóstico global; cuenta cualquier lluvia, aunque sea poca.",
   temperatura: "Qué tan caliente o frío estará el aire a la hora elegida.",
   humedad: "Cuánta agua hay en el aire. Azul fuerte: muy húmedo, el hongo crece.",
   viento: "Qué tan fuerte sopla. Las líneas blancas muestran hacia dónde va.",

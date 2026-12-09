@@ -1,5 +1,5 @@
 import { SEMAFORO_LABEL } from "@/lib/glossary";
-import { dayKeyPe, dayLabelPe, formatHourAmPm, formatInt, formatTempC, rainPercent } from "@/lib/format";
+import { dayKeyPe, dayLabelPe, formatHourAmPm, formatPercent, formatTempC, rainPercent } from "@/lib/format";
 import type { AlertRulesTemplate } from "@/lib/alert-rules";
 import type { SemaforoDetails } from "@/lib/types";
 import type { ForecastHour } from "@/lib/types";
@@ -113,7 +113,7 @@ export function buildTelegramAlertMessage(opts: {
     }
     const rainLevel = peak >= 70 ? "rojo" : peak >= 40 ? "amarillo" : "verde";
     lines.push(
-      `🌧️ Lluvia: ${SEMAFORO_LABEL[rainLevel]} — ${formatInt(peak)} % entre ${formatRangeLabel(start.valid_utc, end.valid_utc)}`,
+      `🌧️ Lluvia: ${SEMAFORO_LABEL[rainLevel]} — ${formatPercent(peak)} entre ${formatRangeLabel(start.valid_utc, end.valid_utc)}`,
     );
   }
   if (want.has("viento") && opts.hours?.length) {

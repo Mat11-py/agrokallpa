@@ -80,6 +80,7 @@ export function districtAtCell(row: number, col: number): District | null {
 }
 
 export function formatKm(km: number) {
-  if (km < 1) return `${Math.round(km * 1000)} m`;
-  return `${km < 10 ? km.toFixed(1) : Math.round(km)} km`;
+  const nbsp = "\u00a0";
+  if (km < 1) return `${Math.round(km * 1000)}${nbsp}m`;
+  return `${km < 10 ? km.toFixed(1) : Math.round(km)}${nbsp}km`;
 }

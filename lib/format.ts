@@ -6,13 +6,34 @@ const HOUR = new Intl.DateTimeFormat("es-PE", {
   minute: "2-digit",
   hour12: true,
 });
+
+/** Espacio no separable entre cifra y unidad. */
+export const NBSP = "\u00a0";
+
+export function withUnit(value: string | number, unit: string) {
+  return `${value}${NBSP}${unit}`;
+}
+
 export function formatTempC(value: number, decimals = 0) {
   const n = decimals === 0 ? TEMP.format(Math.round(value)) : TEMP_1.format(value);
-  return `${n} °C`;
+  return withUnit(n, "°C");
 }
 
 export function formatInt(value: number) {
   return TEMP.format(Math.round(value));
+}
+
+export function formatPercent(value: number) {
+  return withUnit(formatInt(value), "%");
+}
+
+export function formatMeters(value: number) {
+  return withUnit(formatInt(value), "m");
+}
+
+export function formatMm(value: number, decimals = 0) {
+  const n = decimals === 0 ? TEMP.format(Math.round(value)) : TEMP_1.format(value);
+  return withUnit(n, "mm");
 }
 
 export function formatHourAmPm(isoOrHhMm: string) {
@@ -33,15 +54,22 @@ export function formatHourAmPm(isoOrHhMm: string) {
     .trim();
   out = out.replace(/\.+$/, "");
   if (/\ba\.\s*m$/i.test(out) || /\bp\.\s*m$/i.test(out)) {
-    out = out.replace(/\s*m$/i, " m.");
+    out = out.replace(/\s*m$/i, `${NBSP}m.`);
   }
+  // "6 a. m." → espacio fino no separable antes de a./p.
+  out = out.replace(/(\d)\s+(a\.|p\.)/i, `$1${NBSP}$2`);
   return out;
 }
 
-/** Probabilidad de lluvia 0–100 (Open-Meteo ya viene en %). */
-export function rainPercent(value: number | null | undefined) {
-  if (value == null || !Number.isFinite(value)) return 0;
+/** Probabilidad de lluvia 0–100 (Open-Meteo ya viene en %). null/invalid → null. */
+export function rainPercentOrNull(value: number | null | undefined): number | null {
+  if (value == null || !Number.isFinite(value)) return null;
   return Math.round(Math.min(100, Math.max(0, value)));
+}
+
+/** Probabilidad 0–100; sin dato → 0 (para umbrales / máximos). */
+export function rainPercent(value: number | null | undefined) {
+  return rainPercentOrNull(value) ?? 0;
 }
 
 /** Horas enteras desde la última corrida ok. */
@@ -54,19 +82,19 @@ export function hoursSinceUpdate(createdAt: string, nowMs: number) {
 /** Cabecera: "Actualizado hace X h". */
 export function formatUpdatedFarmer(createdAt: string, nowMs: number) {
   const h = hoursSinceUpdate(createdAt, nowMs);
-  return h < 1 ? "Actualizado hace menos de 1 h" : `Actualizado hace ${h} h`;
+  return h < 1 ? `Actualizado hace menos de${NBSP}1${NBSP}h` : `Actualizado hace ${h}${NBSP}h`;
 }
 
 /** Cabecera móvil compacta: "Hace < 1 h". */
 export function formatUpdatedShort(createdAt: string, nowMs: number) {
   const h = hoursSinceUpdate(createdAt, nowMs);
-  return h < 1 ? "Hace < 1 h" : `Hace ${h} h`;
+  return h < 1 ? `Hace <${NBSP}1${NBSP}h` : `Hace ${h}${NBSP}h`;
 }
 
 /** "1 hora" / "2 horas". */
 export function formatHoursEs(n: number) {
   const v = Math.max(0, Math.round(n));
-  return v === 1 ? "1 hora" : `${TEMP.format(v)} horas`;
+  return v === 1 ? `1${NBSP}hora` : `${TEMP.format(v)}${NBSP}horas`;
 }
 
 /** Datos con más de 7 h: mostrar aviso discreto. */

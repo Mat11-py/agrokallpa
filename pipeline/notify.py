@@ -63,7 +63,7 @@ def template_message(
         if top == "amarillo"
         else "protege tu cultivo esta tarde"
     )
-    canopy = "" if s1.get("t_canopy") is None else f" (hojas {round(float(s1['t_canopy']))} °C)"
+    canopy = "" if s1.get("t_canopy") is None else f" (hojas {round(float(s1['t_canopy']))}\u00a0°C)"
     lines = [
         f"🌱 AgroKallpa · {district_name} · {details['crop_name']}",
         f"{EMOJI[top]} {S2_WORD[top]}: {phrase}",
@@ -71,8 +71,8 @@ def template_message(
     ]
     if "helada" in want:
         lines.append(
-            f"❄️ Helada: {S2_WORD[s1['level']]} — lo más frío {round(float(s1['t_min_2m']))} °C"
-            f" a las {s1['t_min_hour_pe']}{canopy}"
+        f"❄️ Helada: {S2_WORD[s1['level']]} — lo más frío {round(float(s1['t_min_2m']))}\u00a0°C"
+        f" a las {s1['t_min_hour_pe']}{canopy}"
         )
     if "hongo" in want:
         lines.append(

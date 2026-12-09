@@ -1,7 +1,7 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
-import { CordilleraBg } from "@/components/cordillera-bg";
 import { cropArtFor } from "@/components/crop-art";
 import { DistrictChooser } from "@/components/district-chooser";
 import { FarmOption } from "@/components/farm-option";
@@ -10,71 +10,93 @@ import { useFarm } from "@/components/farm-provider";
 import { CROPS, type CropId } from "@/lib/crops";
 
 export function Onboarding() {
-  const { showOnboarding, finishOnboarding } = useFarm();
+  const { showOnboarding, finishOnboarding, dismissOnboarding, hasSavedFarm } = useFarm();
   const [step, setStep] = useState<1 | 2>(1);
   const [districtId, setDistrictId] = useState("huaraz");
   const [cropId, setCropId] = useState<CropId>("papa");
 
   if (!showOnboarding) return null;
 
-  function pickDistrict(id: string) {
-    setDistrictId(id);
-    setStep(2);
-  }
-
   return (
-    <div className="fixed inset-0 z-[60] overflow-auto bg-cream">
-      <div className="relative mx-auto flex min-h-full max-w-3xl flex-col px-4 py-8">
-        <CordilleraBg className="pointer-events-none absolute inset-x-0 top-0 h-40 w-full" />
-        <p className="relative text-sm font-extrabold text-brand-green-900">AgroKallpa</p>
-        <div className="relative mt-3 flex items-center gap-2" aria-label={`Paso ${step} de 2`}>
-          <span className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${step === 1 ? "bg-brand-green-900 text-white" : "bg-brand-lime-soft text-brand-green-900"}`}>
-            1 · Lugar
-          </span>
-          <span className="h-px flex-1 bg-card-border" aria-hidden />
-          <span className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${step === 2 ? "bg-brand-green-900 text-white" : "bg-white text-ink-soft"}`}>
-            2 · Cultivo
-          </span>
+    <div className="fixed inset-0 z-[60] flex min-h-[100dvh] flex-col bg-cream">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1200px] flex-1 flex-col px-4 py-4 sm:px-6">
+        <header className="flex shrink-0 items-start justify-between gap-3">
+          <div className="min-w-0">
+            <Image
+              src="/brand/logo-agrokallpa.png"
+              alt="AgroKallpa"
+              width={2172}
+              height={724}
+              className="h-9 w-auto object-contain sm:h-10"
+              priority
+            />
+            <div className="mt-3 flex items-center gap-2" aria-label={`Paso ${step} de 2`}>
+              <span
+                className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${
+                  step === 1 ? "bg-brand-green-900 text-white" : "bg-brand-lime-soft text-brand-green-900"
+                }`}
+              >
+                1 · Lugar
+              </span>
+              <span className="h-px flex-1 bg-card-border" aria-hidden />
+              <span
+                className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${
+                  step === 2 ? "bg-brand-green-900 text-white" : "bg-white text-ink-soft"
+                }`}
+              >
+                2 · Cultivo
+              </span>
+            </div>
+            <h1 className="mt-3 text-2xl font-extrabold tracking-tight">
+              {step === 1 ? "¿Dónde está tu chacra?" : "¿Qué siembras?"}
+            </h1>
+            <p className="mt-1 text-sm text-ink-soft">
+              {step === 1
+                ? "Elige el pueblo más cercano. Así te mostramos el clima de tu zona."
+                : "Solo calculamos avisos para estos tres cultivos."}
+            </p>
+          </div>
+          {hasSavedFarm ? (
+            <button
+              type="button"
+              className="shrink-0 rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
+              onClick={dismissOnboarding}
+            >
+              Volver
+            </button>
+          ) : null}
+        </header>
+
+        <div className="mt-4 min-h-0 flex-1">
+          {step === 1 ? (
+            <DistrictChooser selectedId={districtId} onSelect={setDistrictId} fill />
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {CROPS.map((item) => {
+                const Art = cropArtFor(item.id);
+                return (
+                  <FarmOption
+                    key={item.id}
+                    selected={item.id === cropId}
+                    onSelect={() => setCropId(item.id)}
+                    className="min-h-[8.5rem] p-4"
+                  >
+                    <div className="flex items-start gap-3 pr-4">
+                      <Art className="h-14 w-14 shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block text-lg font-extrabold">{item.name}</span>
+                        <span className="mt-1 block text-sm font-semibold text-ink-soft">{item.blurb}</span>
+                      </span>
+                    </div>
+                  </FarmOption>
+                );
+              })}
+              <OtherCropDialog districtId={districtId} variant="card" />
+            </div>
+          )}
         </div>
-        <h1 className="relative mt-3 text-2xl font-extrabold tracking-tight">
-          {step === 1 ? "¿Dónde está tu chacra?" : "¿Qué siembras?"}
-        </h1>
-        <p className="relative mt-2 text-sm text-ink-soft">
-          {step === 1
-            ? "Elige el pueblo más cercano. Así te mostramos el clima de tu zona."
-            : "Solo calculamos avisos para estos tres cultivos."}
-        </p>
 
-        {step === 1 ? (
-          <div className="relative mt-6">
-            <DistrictChooser selectedId={districtId} onSelect={pickDistrict} />
-          </div>
-        ) : (
-          <div className="relative mt-6 grid gap-3 sm:grid-cols-2">
-            {CROPS.map((item) => {
-              const Art = cropArtFor(item.id);
-              return (
-                <FarmOption
-                  key={item.id}
-                  selected={item.id === cropId}
-                  onSelect={() => setCropId(item.id)}
-                  className="min-h-[8.5rem] p-4"
-                >
-                  <div className="flex items-start gap-3 pr-4">
-                    <Art className="h-14 w-14 shrink-0" />
-                    <span className="min-w-0">
-                      <span className="block text-lg font-extrabold">{item.name}</span>
-                      <span className="mt-1 block text-sm font-semibold text-ink-soft">{item.blurb}</span>
-                    </span>
-                  </div>
-                </FarmOption>
-              );
-            })}
-            <OtherCropDialog districtId={districtId} variant="card" />
-          </div>
-        )}
-
-        <div className="relative mt-auto flex flex-col gap-3 pt-8 sm:flex-row">
+        <div className="flex shrink-0 flex-col gap-3 border-t border-card-border bg-cream pt-4 sm:flex-row">
           {step === 2 ? (
             <button
               type="button"

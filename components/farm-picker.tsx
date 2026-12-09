@@ -11,12 +11,20 @@ import { getDistrict } from "@/lib/districts";
 
 function ProgressBar({ step }: { step: 1 | 2 }) {
   return (
-    <div className="mb-4 flex items-center gap-2" aria-label={`Paso ${step} de 2`}>
-      <span className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${step === 1 ? "bg-brand-green-900 text-white" : "bg-brand-lime-soft text-brand-green-900"}`}>
+    <div className="mb-3 flex items-center gap-2" aria-label={`Paso ${step} de 2`}>
+      <span
+        className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${
+          step === 1 ? "bg-brand-green-900 text-white" : "bg-brand-lime-soft text-brand-green-900"
+        }`}
+      >
         1 · Lugar
       </span>
       <span className="h-px flex-1 bg-card-border" aria-hidden />
-      <span className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${step === 2 ? "bg-brand-green-900 text-white" : "bg-cream text-ink-soft"}`}>
+      <span
+        className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${
+          step === 2 ? "bg-brand-green-900 text-white" : "bg-cream text-ink-soft"
+        }`}
+      >
         2 · Cultivo
       </span>
     </div>
@@ -46,11 +54,6 @@ export function FarmPicker() {
   const draftName = getDistrict(draftDistrict).name;
   const draftCropName = getCrop(draftCrop).name;
 
-  function pickDistrict(id: string) {
-    setDraftDistrict(id);
-    setStep(2);
-  }
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-[rgb(20_48_27/0.35)] p-0 sm:items-center sm:p-4"
@@ -58,8 +61,8 @@ export function FarmPicker() {
       aria-modal="true"
       aria-labelledby="picker-title"
     >
-      <div className="card flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl">
-        <div className="flex items-start justify-between gap-3 p-4 sm:p-5">
+      <div className="card flex max-h-[92dvh] w-full max-w-[1200px] flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl">
+        <div className="flex shrink-0 items-start justify-between gap-3 p-4 sm:p-5">
           <div>
             <h2 id="picker-title" className="text-lg font-extrabold">
               Tu chacra
@@ -77,38 +80,41 @@ export function FarmPicker() {
           </button>
         </div>
 
-        <div className="flex-1 overflow-auto px-4 pb-3 sm:px-5">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 sm:px-5">
           <ProgressBar step={step} />
-
           {step === 1 ? (
-            <DistrictChooser selectedId={draftDistrict} onSelect={pickDistrict} />
+            <div className="min-h-0 flex-1 pb-3">
+              <DistrictChooser selectedId={draftDistrict} onSelect={setDraftDistrict} fill />
+            </div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {CROPS.map((item) => {
-                const Art = cropArtFor(item.id);
-                return (
-                  <FarmOption
-                    key={item.id}
-                    selected={item.id === draftCrop}
-                    onSelect={() => setDraftCrop(item.id)}
-                    className="min-h-[8.5rem] p-4"
-                  >
-                    <div className="flex items-start gap-3 pr-4">
-                      <Art className="h-14 w-14 shrink-0" />
-                      <span className="min-w-0">
-                        <span className="block text-base font-extrabold">{item.name}</span>
-                        <span className="mt-1 block text-sm font-semibold text-ink-soft">{item.blurb}</span>
-                      </span>
-                    </div>
-                  </FarmOption>
-                );
-              })}
-              <OtherCropDialog districtId={draftDistrict} variant="card" />
+            <div className="min-h-0 flex-1 overflow-auto pb-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {CROPS.map((item) => {
+                  const Art = cropArtFor(item.id);
+                  return (
+                    <FarmOption
+                      key={item.id}
+                      selected={item.id === draftCrop}
+                      onSelect={() => setDraftCrop(item.id)}
+                      className="min-h-[8.5rem] p-4"
+                    >
+                      <div className="flex items-start gap-3 pr-4">
+                        <Art className="h-14 w-14 shrink-0" />
+                        <span className="min-w-0">
+                          <span className="block text-base font-extrabold">{item.name}</span>
+                          <span className="mt-1 block text-sm font-semibold text-ink-soft">{item.blurb}</span>
+                        </span>
+                      </div>
+                    </FarmOption>
+                  );
+                })}
+                <OtherCropDialog districtId={draftDistrict} variant="card" />
+              </div>
             </div>
           )}
         </div>
 
-        <div className="border-t border-card-border bg-cream/80 p-4 sm:p-5">
+        <div className="shrink-0 border-t border-card-border bg-cream/80 p-4 sm:p-5">
           <p className="text-sm font-extrabold text-brand-green-900">
             Tu chacra: {draftName} · {draftCropName}
           </p>
