@@ -905,7 +905,7 @@ export function HowBoard() {
                     a qué hora, y un enlace al detalle. Así se vería hoy para {district.name} · {crop.name}.
                   </p>
                 </div>
-                <div className="relative mr-auto flex w-full max-w-[420px] items-start gap-0 pl-0">
+                <div className="relative mx-auto flex w-full max-w-[420px] items-start gap-0">
                   <div className="kallpa-stage relative z-10 w-[200px] shrink-0">
                     <div className="kallpa-idle">
                       <Image
