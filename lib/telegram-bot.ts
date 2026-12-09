@@ -13,8 +13,9 @@ function districtKeyboard(prefix: string) {
   const kb = new InlineKeyboard();
   DISTRICTS.forEach((d, i) => {
     kb.text(d.name, `${prefix}:${d.id}`);
-    if (i % 2 === 1) kb.row();
+    if (i % 3 === 2) kb.row();
   });
+  if (DISTRICTS.length % 3 !== 0) kb.row();
   return kb;
 }
 

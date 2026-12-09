@@ -7,17 +7,23 @@ import { useEffect, useState } from "react";
 import { FarmPicker } from "@/components/farm-picker";
 import { useFarm } from "@/components/farm-provider";
 import { Onboarding } from "@/components/onboarding";
-import { IconBulb, IconCalendar, IconHome, IconMap, IconUser } from "@/components/nav-icons";
+import { IconBulb, IconCalendar, IconHome, IconMap } from "@/components/nav-icons";
 import { getCrop } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
 import { formatUpdatedFarmer, isStaleUpdate } from "@/lib/format";
 
-const NAV = [
-  { href: "/", label: "Mi chacra", short: "Chacra", icon: IconHome },
-  { href: "/pronostico", label: "Pronóstico", short: "Clima", icon: IconCalendar },
-  { href: "/mapa", label: "Mapa", short: "Mapa", icon: IconMap },
-  { href: "/mi-cuenta", label: "Mi cuenta", short: "Cuenta", icon: IconUser },
-  { href: "/como-funciona", label: "Cómo funciona", short: "Info", icon: IconBulb },
+const NAV_DESKTOP = [
+  { href: "/", label: "Mi chacra", icon: IconHome },
+  { href: "/pronostico", label: "Pronóstico", icon: IconCalendar },
+  { href: "/mapa", label: "Mapa", icon: IconMap },
+  { href: "/como-funciona", label: "Cómo funciona", icon: IconBulb },
+];
+
+const NAV_MOBILE = [
+  { href: "/", short: "Chacra", icon: IconHome },
+  { href: "/pronostico", short: "Clima", icon: IconCalendar },
+  { href: "/mapa", short: "Mapa", icon: IconMap },
+  { href: "/como-funciona", short: "Info", icon: IconBulb },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -27,25 +33,60 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const crop = getCrop(cropId);
   const createdAt = bundle.run.created_at;
   const [nowMs, setNowMs] = useState(() => Date.parse(createdAt));
+  const [nickname, setNickname] = useState<string | null>(null);
+  const [linked, setLinked] = useState(false);
+
   useEffect(() => {
     const tick = () => setNowMs(Date.now());
     tick();
     const id = window.setInterval(tick, 60_000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    fetch("/api/account")
+      .then((r) => r.json())
+      .then((json: { linked?: boolean; account?: { nickname: string | null } }) => {
+        setLinked(Boolean(json.linked));
+        setNickname(json.account?.nickname ?? null);
+      })
+      .catch(() => {
+        setLinked(false);
+        setNickname(null);
+      });
+  }, [pathname]);
+
   const updated = formatUpdatedFarmer(createdAt, nowMs);
   const stale = isStaleUpdate(createdAt, nowMs);
+  const initial = (nickname || "A").trim().charAt(0).toUpperCase();
 
   function isActive(href: string) {
     if (href === "/") return pathname === "/";
     return pathname.startsWith(href);
   }
 
+  const profileHref = `/mi-cuenta?d=${districtId}&c=${cropId}`;
+
   return (
     <div className="app-shell min-h-full">
       <aside className="hidden border-r border-card-border bg-card lg:flex lg:flex-col lg:px-4 lg:py-5">
         <Link href="/" className="flex shrink-0 items-center gap-2">
           <Image src="/brand/logo-agrokallpa.png" alt="AgroKallpa" width={2172} height={724} className="h-10 w-auto object-contain" priority />
+        </Link>
+        <Link
+          href={profileHref}
+          className="mt-4 flex shrink-0 items-center gap-3 rounded-xl border border-card-border px-3 py-2.5 transition-colors hover:bg-brand-lime-soft"
+          aria-current={pathname.startsWith("/mi-cuenta") ? "page" : undefined}
+        >
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-green-900 text-sm font-extrabold text-white">
+            {initial}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-extrabold">{nickname || "Tu perfil"}</span>
+            <span className="mt-0.5 block text-xs font-semibold text-ink-soft">
+              {linked ? "🟢 Telegram conectado" : "Sin conectar"}
+            </span>
+          </span>
         </Link>
         <p className="mt-3 shrink-0 text-sm leading-snug text-ink-soft">El clima de tu chacra, noche a noche</p>
         <p className="mt-2 shrink-0 text-xs font-semibold text-ink-soft">{updated}</p>
@@ -55,7 +96,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </p>
         ) : null}
         <nav className="mt-6 flex min-h-0 flex-1 flex-col gap-1" aria-label="Secciones">
-          {NAV.map((item) => {
+          {NAV_DESKTOP.map((item) => {
             const Icon = item.icon;
             return (
               <Link key={item.href} href={`${item.href}?d=${districtId}&c=${cropId}`} className="nav-link" aria-current={isActive(item.href) ? "page" : undefined}>
@@ -79,7 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
         <header className="border-b border-card-border bg-card/90 px-4 py-3 backdrop-blur lg:hidden">
           <div className="flex items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <Image src="/brand/logo-agrokallpa.png" alt="AgroKallpa" width={2172} height={724} className="h-8 w-auto object-contain" priority />
               <p className="mt-1 text-xs font-semibold text-ink-soft">{updated}</p>
               {stale ? (
@@ -88,17 +129,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </p>
               ) : null}
             </div>
-            <button type="button" className="rounded-xl bg-brand-lime-soft px-3 py-2 text-left text-xs font-extrabold text-brand-green-900" onClick={() => setPickerOpen(true)}>
-              <span className="block">{district.name}</span>
-              <span className="block opacity-80">{crop.name}</span>
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              <button type="button" className="rounded-xl bg-brand-lime-soft px-3 py-2 text-left text-xs font-extrabold text-brand-green-900" onClick={() => setPickerOpen(true)}>
+                <span className="block">{district.name}</span>
+                <span className="block opacity-80">{crop.name}</span>
+              </button>
+              <Link
+                href={profileHref}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-green-900 text-sm font-extrabold text-white"
+                aria-label="Mi cuenta"
+              >
+                {initial}
+              </Link>
+            </div>
           </div>
         </header>
         <div className="flex-1">{children}</div>
       </div>
 
       <nav className="bottom-nav lg:hidden" aria-label="Secciones">
-        {NAV.map((item) => {
+        {NAV_MOBILE.map((item) => {
           const Icon = item.icon;
           return (
             <Link key={item.href} href={`${item.href}?d=${districtId}&c=${cropId}`} aria-current={isActive(item.href) ? "page" : undefined}>

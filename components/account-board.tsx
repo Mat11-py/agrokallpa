@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { AlertSettings } from "@/components/alert-settings";
+import { DistrictChooser } from "@/components/district-chooser";
+import { FarmOption } from "@/components/farm-option";
 import { useFarm } from "@/components/farm-provider";
 import { clearAlertDraft, readAlertDraft } from "@/lib/alert-draft";
 import { clampAlertRules, recommendedRules, type AlertRulesTemplate } from "@/lib/alert-rules";
-import { getCrop, type CropId } from "@/lib/crops";
+import { CROPS, getCrop, type CropId } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
 import { writeFarmSelection } from "@/lib/farm-storage";
 
@@ -29,7 +31,7 @@ function formatRemain(ms: number) {
 }
 
 export function AccountBoard() {
-  const { districtId, cropId, bundle, setFarm } = useFarm();
+  const { districtId, cropId, bundle, setFarm, setPickerOpen } = useFarm();
   const district = getDistrict(districtId);
   const crop = getCrop(cropId);
   const semaforo = bundle.semaforos.find((r) => r.district_id === district.id && r.crop_id === crop.id);
@@ -288,7 +290,7 @@ export function AccountBoard() {
       <p className="mt-1 text-sm text-ink-soft">Configura tu chacra y tus avisos. Sin teléfono ni contraseña.</p>
 
       <section className="card mt-5 p-4">
-        <h2 className="text-sm font-extrabold">Perfil</h2>
+        <h2 className="text-sm font-extrabold">Datos personales</h2>
         {linked ? (
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <p className="flex items-center gap-2 text-sm font-extrabold text-semaforo-verde">
@@ -368,13 +370,70 @@ export function AccountBoard() {
           />
         </label>
         {status ? <p className="mt-2 text-sm font-semibold text-ink-soft">{status}</p> : null}
+        <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+          Guardamos solo el id de Telegram, el apodo y la chacra. No pedimos número de teléfono ni correo.
+        </p>
+        <button
+          type="button"
+          className="mt-3 rounded-xl border border-semaforo-rojo px-3 py-2 text-sm font-extrabold text-semaforo-rojo"
+          onClick={async () => {
+            if (linked) await fetch("/api/account", { method: "DELETE" });
+            clearAlertDraft();
+            setLinked(false);
+            setNickname("");
+            setMode("recomendado");
+            setRules(recommendedRules());
+            setSettingsKey((k) => k + 1);
+            setStatus("Datos borrados.");
+          }}
+        >
+          {linked ? "Borrar mis datos" : "Borrar datos locales"}
+        </button>
       </section>
 
       <section className="card mt-4 p-4">
-        <h2 className="text-sm font-extrabold">Mi chacra</h2>
+        <h2 className="text-sm font-extrabold">Mi chacra y cultivo</h2>
         <p className="mt-2 text-base font-extrabold">
           {district.name} · {crop.name}
         </p>
+        <div className="mt-3">
+          <p className="text-xs font-extrabold uppercase tracking-wide text-ink-soft">Distrito</p>
+          <div className="mt-2">
+            <DistrictChooser
+              selectedId={district.id}
+              onSelect={(id) => {
+                setFarm(id, crop.id);
+                writeFarmSelection({ districtId: id, cropId: crop.id });
+              }}
+            />
+          </div>
+        </div>
+        <div className="mt-4">
+          <p className="text-xs font-extrabold uppercase tracking-wide text-ink-soft">Cultivo</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {CROPS.map((item) => (
+              <FarmOption
+                key={item.id}
+                selected={item.id === crop.id}
+                onSelect={() => {
+                  setFarm(district.id, item.id);
+                  writeFarmSelection({ districtId: district.id, cropId: item.id });
+                }}
+                className="min-h-[4.5rem] p-3"
+              >
+                <span className="block pr-5 text-sm font-extrabold">{item.name}</span>
+                <span className="mt-1 block text-xs font-semibold text-ink-soft">{item.watches}</span>
+              </FarmOption>
+            ))}
+          </div>
+        </div>
+        <button
+          type="button"
+          className="mt-4 w-full rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
+          onClick={() => setPickerOpen(true)}
+        >
+          Cambiar
+        </button>
       </section>
 
       <section className="card mt-4 p-4">
@@ -397,28 +456,6 @@ export function AccountBoard() {
         </div>
       </section>
 
-      <section className="card mt-4 p-4">
-        <h2 className="text-sm font-extrabold">Privacidad</h2>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-          Guardamos solo el id de Telegram, el apodo y la chacra. No pedimos número de teléfono.
-        </p>
-        <button
-          type="button"
-          className="mt-3 rounded-xl border border-semaforo-rojo px-3 py-2 text-sm font-extrabold text-semaforo-rojo"
-          onClick={async () => {
-            if (linked) await fetch("/api/account", { method: "DELETE" });
-            clearAlertDraft();
-            setLinked(false);
-            setNickname("");
-            setMode("recomendado");
-            setRules(recommendedRules());
-            setSettingsKey((k) => k + 1);
-            setStatus("Datos borrados.");
-          }}
-        >
-          {linked ? "Borrar mi cuenta" : "Borrar datos locales"}
-        </button>
-      </section>
     </main>
   );
 }

@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { CordilleraBg } from "@/components/cordillera-bg";
+import { DistrictChooser } from "@/components/district-chooser";
 import { FarmOption } from "@/components/farm-option";
 import { useFarm } from "@/components/farm-provider";
 import { CROPS, type CropId } from "@/lib/crops";
-import { DISTRICTS } from "@/lib/districts";
 
 export function Onboarding() {
   const { showOnboarding, finishOnboarding } = useFarm();
@@ -30,18 +30,8 @@ export function Onboarding() {
         </p>
 
         {step === 1 ? (
-          <div className="relative mt-6 grid grid-cols-2 gap-3">
-            {DISTRICTS.map((item) => (
-              <FarmOption
-                key={item.id}
-                selected={item.id === districtId}
-                onSelect={() => setDistrictId(item.id)}
-                className="p-3"
-              >
-                <span className="block pr-5 text-base font-extrabold">{item.name}</span>
-                <span className="mt-1 block text-sm text-ink-soft">{item.elevationM} m</span>
-              </FarmOption>
-            ))}
+          <div className="relative mt-6">
+            <DistrictChooser selectedId={districtId} onSelect={setDistrictId} />
           </div>
         ) : (
           <div className="relative mt-6 grid gap-3">

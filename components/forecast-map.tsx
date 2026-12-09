@@ -15,7 +15,7 @@ setWorkerUrl("/maplibre-gl-worker.mjs");
 import "maplibre-gl/dist/maplibre-gl.css";
 import { DISTRICTS } from "@/lib/districts";
 
-/** Nombres de nuestros 8 distritos (con y sin tilde) para ocultarlos en el mapa base. */
+/** Nombres de nuestros distritos (con y sin tilde) para ocultarlos en el mapa base. */
 const DISTRICT_PLACE_NAMES = Array.from(
   new Set(
     DISTRICTS.flatMap((d) => {

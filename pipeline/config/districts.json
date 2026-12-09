@@ -3,10 +3,11 @@
     "id": "caraz",
     "name": "Caraz",
     "lat": -9.048,
-    "lon": -77.810,
+    "lon": -77.81,
     "row": 45,
     "col": 8,
-    "elevation_m": 2293
+    "elevation_m": 2293,
+    "zone": "callejon"
   },
   {
     "id": "yungay",
@@ -15,7 +16,18 @@
     "lon": -77.745,
     "row": 42,
     "col": 11,
-    "elevation_m": 2952
+    "elevation_m": 2952,
+    "zone": "callejon"
+  },
+  {
+    "id": "mancos",
+    "name": "Mancos",
+    "lat": -9.1903,
+    "lon": -77.7163,
+    "row": 40,
+    "col": 12,
+    "elevation_m": 2672,
+    "zone": "callejon"
   },
   {
     "id": "carhuaz",
@@ -24,7 +36,8 @@
     "lon": -77.645,
     "row": 36,
     "col": 14,
-    "elevation_m": 2871
+    "elevation_m": 2871,
+    "zone": "callejon"
   },
   {
     "id": "marcara",
@@ -33,7 +46,18 @@
     "lon": -77.604,
     "row": 35,
     "col": 16,
-    "elevation_m": 2882
+    "elevation_m": 2882,
+    "zone": "callejon"
+  },
+  {
+    "id": "jangas",
+    "name": "Jangas",
+    "lat": -9.4019,
+    "lon": -77.5797,
+    "row": 32,
+    "col": 17,
+    "elevation_m": 2980,
+    "zone": "callejon"
   },
   {
     "id": "huaraz",
@@ -42,7 +66,88 @@
     "lon": -77.528,
     "row": 27,
     "col": 18,
-    "elevation_m": 3187
+    "elevation_m": 3187,
+    "zone": "callejon"
+  },
+  {
+    "id": "recuay",
+    "name": "Recuay",
+    "lat": -9.7225,
+    "lon": -77.4547,
+    "row": 20,
+    "col": 21,
+    "elevation_m": 3533,
+    "zone": "callejon"
+  },
+  {
+    "id": "catac",
+    "name": "Cátac",
+    "lat": -9.8,
+    "lon": -77.43,
+    "row": 17,
+    "col": 22,
+    "elevation_m": 3644,
+    "zone": "callejon"
+  },
+  {
+    "id": "pomabamba",
+    "name": "Pomabamba",
+    "lat": -8.82,
+    "lon": -77.4606,
+    "row": 54,
+    "col": 21,
+    "elevation_m": 3116,
+    "zone": "conchucos"
+  },
+  {
+    "id": "san-luis",
+    "name": "San Luis",
+    "lat": -9.0944,
+    "lon": -77.3297,
+    "row": 43,
+    "col": 26,
+    "elevation_m": 3432,
+    "zone": "conchucos"
+  },
+  {
+    "id": "chacas",
+    "name": "Chacas",
+    "lat": -9.1617,
+    "lon": -77.3653,
+    "row": 41,
+    "col": 24,
+    "elevation_m": 3347,
+    "zone": "conchucos"
+  },
+  {
+    "id": "huari",
+    "name": "Huari",
+    "lat": -9.3478,
+    "lon": -77.1708,
+    "row": 34,
+    "col": 32,
+    "elevation_m": 3095,
+    "zone": "conchucos"
+  },
+  {
+    "id": "chavin",
+    "name": "Chavín de Huántar",
+    "lat": -9.5869,
+    "lon": -77.1772,
+    "row": 25,
+    "col": 31,
+    "elevation_m": 3703,
+    "zone": "conchucos"
+  },
+  {
+    "id": "huaylas",
+    "name": "Huaylas",
+    "lat": -8.8722,
+    "lon": -77.8939,
+    "row": 52,
+    "col": 5,
+    "elevation_m": 2717,
+    "zone": "vertiente_oeste"
   },
   {
     "id": "pamparomas",
@@ -51,7 +156,8 @@
     "lon": -77.982,
     "row": 44,
     "col": 2,
-    "elevation_m": 3290
+    "elevation_m": 3290,
+    "zone": "vertiente_oeste"
   },
   {
     "id": "pariacoto",
@@ -60,15 +166,17 @@
     "lon": -77.889,
     "row": 26,
     "col": 5,
-    "elevation_m": 1293
+    "elevation_m": 1293,
+    "zone": "vertiente_oeste"
   },
   {
     "id": "yautan",
     "name": "Yaután",
-    "lat": -9.510,
+    "lat": -9.51,
     "lon": -77.997,
     "row": 28,
     "col": 1,
-    "elevation_m": 887
+    "elevation_m": 887,
+    "zone": "vertiente_oeste"
   }
 ]

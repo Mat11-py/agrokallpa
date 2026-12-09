@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { DistrictChooser } from "@/components/district-chooser";
 import { FarmOption } from "@/components/farm-option";
 import { OtherCropDialog } from "@/components/other-crop-dialog";
 import { useFarm } from "@/components/farm-provider";
 import { CROPS, getCrop, type CropId } from "@/lib/crops";
-import { DISTRICTS, getDistrict } from "@/lib/districts";
+import { getDistrict } from "@/lib/districts";
 
 export function FarmPicker() {
   const { districtId, cropId, setFarm, pickerOpen, setPickerOpen } = useFarm();
@@ -14,11 +15,12 @@ export function FarmPicker() {
   const [savedNote, setSavedNote] = useState<string | null>(null);
 
   useEffect(() => {
-    if (pickerOpen) {
+    if (!pickerOpen) return;
+    queueMicrotask(() => {
       setDraftDistrict(districtId);
       setDraftCrop(cropId);
       setSavedNote(null);
-    }
+    });
   }, [pickerOpen, districtId, cropId]);
 
   if (!pickerOpen) return null;
@@ -53,13 +55,8 @@ export function FarmPicker() {
 
         <div className="flex-1 overflow-auto px-4 pb-3 sm:px-5">
           <p className="text-sm font-extrabold">Distrito</p>
-          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {DISTRICTS.map((item) => (
-              <FarmOption key={item.id} selected={item.id === draftDistrict} onSelect={() => setDraftDistrict(item.id)}>
-                <span className="block pr-5 text-sm font-extrabold">{item.name}</span>
-                <span className="mt-1 block text-xs font-semibold text-ink-soft">{item.elevationM} m</span>
-              </FarmOption>
-            ))}
+          <div className="mt-2">
+            <DistrictChooser selectedId={draftDistrict} onSelect={setDraftDistrict} />
           </div>
 
           <p className="mt-4 text-sm font-extrabold">Cultivo</p>
