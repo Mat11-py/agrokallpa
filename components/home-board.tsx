@@ -9,12 +9,30 @@ import { HelpTip } from "@/components/help-tip";
 import { IconFrost, IconLeaf, LevelIcon } from "@/components/icons";
 import { FrostThermometer, FungusBar } from "@/components/risk-gauges";
 import { ShareButton } from "@/components/share-button";
-import { heroPhrase, pathogenAdvice, topLevel } from "@/lib/farm-copy";
-import { buildDayWindows, pickNowMs } from "@/lib/forecast-day";
-import { formatHourAmPm, formatTempC } from "@/lib/format";
+import { CROP_THRESHOLDS } from "@/lib/crop-thresholds";
+import { mainRiskCard, pathogenAdvice } from "@/lib/farm-copy";
+import {
+  buildDayWindows,
+  endOfHourIso,
+  pickNowMs,
+  rainWindow,
+  windPhrase,
+  windSpeed,
+} from "@/lib/forecast-day";
+import { formatHourAmPm, formatTempC, rainPercent } from "@/lib/format";
 import { GLOSSARY, SEMAFORO_LABEL, pathogenTerm } from "@/lib/glossary";
 import { getCrop } from "@/lib/crops";
 import { getDistrict } from "@/lib/districts";
+
+function PdfIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+      <path d="M9 13h6M9 17h4" />
+    </svg>
+  );
+}
 
 export function HomeBoard() {
   const { bundle, districtId, cropId, setFarm } = useFarm();
@@ -41,9 +59,12 @@ export function HomeBoard() {
       .catch(() => setLinked(false));
   }, [alertsOpen]);
 
+  const windows = useMemo(() => buildDayWindows(hours, nowMs), [hours, nowMs]);
+  const todayHours = windows[0]?.hours ?? [];
+
   const days = useMemo(
     () =>
-      buildDayWindows(hours, nowMs).map((w) => {
+      windows.map((w) => {
         let tMin = w.hours[0]?.t_c ?? 0;
         let tMax = tMin;
         for (const hour of w.hours) {
@@ -52,8 +73,38 @@ export function HomeBoard() {
         }
         return { name: w.name, stamp: w.hours[0]?.valid_utc ?? start, tMin, tMax };
       }),
-    [hours, nowMs, start],
+    [windows, start],
   );
+
+  const dayCard = useMemo(() => {
+    if (!todayHours.length) return null;
+    let warmest = todayHours[0]!;
+    for (const h of todayHours) {
+      if (h.t_c > warmest.t_c) warmest = h;
+    }
+    const band = rainWindow(todayHours);
+    const windAvg = todayHours.reduce((s, h) => s + windSpeed(h), 0) / todayHours.length;
+    let rainText = "Sin lluvia probable en este tramo.";
+    if (band) {
+      const startH = formatHourAmPm(todayHours[band.start]!.valid_utc);
+      const endH = formatHourAmPm(endOfHourIso(todayHours[band.end]!.valid_utc));
+      const pct = rainPercent(todayHours[band.peak]!.precip_prob);
+      rainText = `Lluvia más probable entre ${startH} y ${endH} (${pct} %).`;
+    } else {
+      let peak = todayHours[0]!;
+      for (const h of todayHours) {
+        if (rainPercent(h.precip_prob) > rainPercent(peak.precip_prob)) peak = h;
+      }
+      const pct = rainPercent(peak.precip_prob);
+      if (pct >= 20) rainText = `La mayor chance es ${pct} % a las ${formatHourAmPm(peak.valid_utc)}.`;
+    }
+    return {
+      max: warmest.t_c,
+      maxHour: warmest.valid_utc,
+      rainText,
+      windText: windPhrase(windAvg),
+    };
+  }, [todayHours]);
 
   if (!semaforo) {
     return (
@@ -67,11 +118,16 @@ export function HomeBoard() {
   }
 
   const details = semaforo.details;
-  const top = topLevel(details);
+  const short = CROP_THRESHOLDS[crop.id].shortName;
+  const main = mainRiskCard(district.name, details, todayHours, short);
+  const top = main.level;
   const frostMarkTemp = details.s1.t_min_2m;
-  const phrase = heroPhrase(district.name, details);
+  const phrase = main.phrase;
   const frostPhrase = `Helada: ${SEMAFORO_LABEL[details.s1.level]} · ${formatTempC(details.s1.t_min_2m)} a las ${formatHourAmPm(details.s1.t_min_hour_pe)}`;
   const fungusPhrase = `${details.s2.pathogen}: ${SEMAFORO_LABEL[details.s2.level]} · ${details.s2.streak_hours} h de humedad`;
+
+  const HeroIcon =
+    main.kind === "hongo" ? IconLeaf : main.kind === "lluvia" ? IconLeaf : IconFrost;
 
   return (
     <main id="contenido" className="mx-auto w-full max-w-5xl px-4 py-5 sm:py-8">
@@ -86,11 +142,7 @@ export function HomeBoard() {
             <div className="mt-3 flex items-start gap-2 sm:block">
               <h1 className="min-w-0 flex-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{phrase}</h1>
               <div className="shrink-0 rounded-xl bg-card/80 p-1.5 sm:hidden">
-                {top === details.s2.level && RANK(details.s2.level) > RANK(details.s1.level) ? (
-                  <IconLeaf className="h-7 w-7 text-semaforo-rojo" />
-                ) : (
-                  <IconFrost className="h-7 w-7 text-brand-blue-700" />
-                )}
+                <HeroIcon className="h-7 w-7 text-brand-blue-700" />
               </div>
             </div>
             <p className="mt-2 text-sm font-semibold text-ink-soft">
@@ -98,14 +150,32 @@ export function HomeBoard() {
             </p>
           </div>
           <div className="hidden rounded-2xl bg-card/80 p-3 shadow-[var(--shadow-card)] sm:block">
-            {top === details.s2.level && RANK(details.s2.level) > RANK(details.s1.level) ? (
-              <IconLeaf className="h-14 w-14 text-semaforo-rojo" />
-            ) : (
-              <IconFrost className="h-14 w-14 text-brand-blue-700" />
-            )}
+            <HeroIcon className="h-14 w-14 text-brand-blue-700" />
           </div>
         </div>
       </section>
+
+      {dayCard ? (
+        <section className="card mt-4 p-4 sm:p-5">
+          <h2 className="text-lg font-extrabold">Hoy de día</h2>
+          <p className="mt-1 text-sm text-ink-soft">Máxima, lluvia y viento en el tramo de hoy</p>
+          <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div>
+              <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">Máxima</dt>
+              <dd className="text-2xl font-extrabold">{formatTempC(dayCard.max)}</dd>
+              <dd className="text-sm font-semibold text-ink-soft">a las {formatHourAmPm(dayCard.maxHour)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">Lluvia</dt>
+              <dd className="mt-1 text-sm font-semibold leading-snug">{dayCard.rainText}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-bold uppercase tracking-wide text-ink-soft">Viento</dt>
+              <dd className="mt-1 text-base font-extrabold capitalize">{dayCard.windText}</dd>
+            </div>
+          </dl>
+        </section>
+      ) : null}
 
       <section className="mt-4 grid gap-4 md:grid-cols-2">
         <article className="card p-4 sm:p-5">
@@ -216,7 +286,7 @@ export function HomeBoard() {
         </div>
       </section>
 
-      <div className="mt-6 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-stretch">
+      <div className="mt-6 grid grid-cols-4 gap-2 sm:flex sm:flex-wrap sm:items-stretch">
         <button
           type="button"
           className="telegram-cta col-span-2 !min-h-14 sm:col-span-1 sm:flex-1"
@@ -234,18 +304,17 @@ export function HomeBoard() {
           cropName={crop.name}
           phrase={phrase}
         />
-        <button
-          type="button"
-          className="hidden"
-          aria-hidden
-          tabIndex={-1}
-          title="PDF en Fase C"
+        <a
+          className="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl border border-card-border px-2 py-2 text-brand-green-900 sm:flex-row sm:gap-2 sm:px-3"
+          href={`/api/report?d=${district.id}&c=${crop.id}`}
+          aria-label="Descargar PDF"
         >
-          PDF
-        </button>
+          <PdfIcon className="h-5 w-5" />
+          <span className="text-[10px] font-extrabold sm:text-sm">PDF</span>
+        </a>
         <Link
           href={`/mapa?d=${districtId}&c=${cropId}`}
-          className="col-span-3 inline-flex min-h-11 items-center justify-center rounded-xl border border-card-border px-4 text-sm font-extrabold text-brand-green-900 sm:col-span-1"
+          className="col-span-4 inline-flex min-h-11 items-center justify-center rounded-xl border border-card-border px-4 text-sm font-extrabold text-brand-green-900 sm:col-span-1"
         >
           Ver el mapa
         </Link>
@@ -267,8 +336,4 @@ export function HomeBoard() {
       ) : null}
     </main>
   );
-}
-
-function RANK(level: "verde" | "amarillo" | "rojo") {
-  return level === "rojo" ? 2 : level === "amarillo" ? 1 : 0;
 }
