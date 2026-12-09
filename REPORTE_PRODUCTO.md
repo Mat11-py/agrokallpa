@@ -2,7 +2,7 @@
 
 **Integrantes:** Mateo Andrade Ballen, Naomi Llontop Lobatón, David Llontop Lobatón, Viviana De Los Angeles Flores Montes
 **Producto:** https://agrokallpa.vercel.app · Bot de Telegram: https://t.me/AgroKallpaBot
-**Video pitch:** _(pendiente)_
+**Video pitch:** https://youtu.be/1O2JoQkXTaI
 
 ---
 

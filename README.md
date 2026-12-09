@@ -8,7 +8,7 @@ AgroKallpa convierte el pronóstico global del clima (GFS, ~27 km) en un pronós
 |---|---|
 | 🌐 **Aplicativo** | https://agrokallpa.vercel.app |
 | 🤖 **Bot de Telegram** | https://t.me/AgroKallpaBot |
-| 🎬 **Video pitch** | _(pendiente: se agrega antes del cierre)_ |
+| 🎬 **Video pitch** | https://youtu.be/1O2JoQkXTaI |
 | 🧠 **Pesos del modelo** | Hugging Face: https://huggingface.co/Mat11py/agrokallpa-v8 · Google Drive: https://drive.google.com/drive/folders/191EZkGek0aDBM6MBn0hdqV9ay99RcT74?usp=sharing |
 | 📄 **Reporte del producto** | [REPORTE_PRODUCTO.md](REPORTE_PRODUCTO.md) |
 
