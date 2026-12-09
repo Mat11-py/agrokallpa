@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFarm } from "@/components/farm-provider";
 import { FrostThermometer, FungusBar } from "@/components/risk-gauges";
@@ -893,18 +894,35 @@ export function HowBoard() {
 
           {step === 3 ? (
             <>
-              <div>
-                <h2 className={heading}>4 · {STEPS[3].title}</h2>
-                <p className={phrase}>
-                  Cuando el semáforo cambia para tu distrito y tu cultivo, te escribimos por Telegram.
-                </p>
-                <p className={detail}>
-                  Actualizamos el pronóstico cada 6 horas. El mensaje es corto y en lenguaje de chacra: qué riesgo hay,
-                  a qué hora, y un enlace al detalle. Así se vería hoy para {district.name} · {crop.name}.
-                </p>
+              <div className="flex min-h-0 flex-col justify-between gap-4">
+                <div>
+                  <h2 className={heading}>4 · {STEPS[3].title}</h2>
+                  <p className={phrase}>
+                    Cuando el semáforo cambia para tu distrito y tu cultivo, te escribimos por Telegram.
+                  </p>
+                  <p className={detail}>
+                    Actualizamos el pronóstico cada 6 horas. El mensaje es corto y en lenguaje de chacra: qué riesgo hay,
+                    a qué hora, y un enlace al detalle. Así se vería hoy para {district.name} · {crop.name}.
+                  </p>
+                </div>
+                <div className="kallpa-stage mx-auto w-full max-w-[280px]">
+                  <div className="kallpa-idle">
+                    <Image
+                      src="/brand/mascota-agrokallpa.webp"
+                      alt="Kallpa, el asistente de AgroKallpa"
+                      width={720}
+                      height={900}
+                      className="mx-auto h-[220px] w-auto object-contain"
+                    />
+                  </div>
+                  <span className="kallpa-shadow mx-auto" aria-hidden />
+                  <p className="mt-2 text-center text-sm font-extrabold text-brand-green-900">
+                    Kallpa te avisa cuando hay que mirar la chacra
+                  </p>
+                </div>
               </div>
               <div
-                className="mx-auto w-full max-w-[300px] rounded-[2rem] border-4 border-brand-green-900 bg-brand-green-900 p-1.5 shadow-lg"
+                className="mx-auto flex w-full max-w-[300px] items-stretch rounded-[2rem] border-4 border-brand-green-900 bg-brand-green-900 p-1.5 shadow-lg"
                 role="img"
                 aria-label="Ejemplo de mensaje de Telegram de AgroKallpa"
               >
