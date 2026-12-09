@@ -11,17 +11,17 @@ import { getDistrict } from "@/lib/districts";
 
 function ProgressBar({ step }: { step: 1 | 2 }) {
   return (
-    <div className="mb-3 flex items-center gap-2" aria-label={`Paso ${step} de 2`}>
+    <div className="mb-3 flex w-full items-center gap-2" aria-label={`Paso ${step} de 2`}>
       <span
-        className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${
+        className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-extrabold ${
           step === 1 ? "bg-brand-green-900 text-white" : "bg-brand-lime-soft text-brand-green-900"
         }`}
       >
         1 · Lugar
       </span>
-      <span className="h-px flex-1 bg-card-border" aria-hidden />
+      <span className="h-px min-w-0 flex-1 bg-card-border" aria-hidden />
       <span
-        className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${
+        className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-extrabold ${
           step === 2 ? "bg-brand-green-900 text-white" : "bg-cream text-ink-soft"
         }`}
       >

@@ -20,8 +20,8 @@ export function Onboarding() {
   return (
     <div className="fixed inset-0 z-[60] flex min-h-[100dvh] flex-col bg-cream">
       <div className="mx-auto flex min-h-0 w-full max-w-[1200px] flex-1 flex-col px-4 py-4 sm:px-6">
-        <header className="flex shrink-0 items-start justify-between gap-3">
-          <div className="min-w-0">
+        <header className="flex shrink-0 flex-col gap-3">
+          <div className="flex items-start justify-between gap-3">
             <Image
               src="/brand/logo-agrokallpa.png"
               alt="AgroKallpa"
@@ -30,24 +30,35 @@ export function Onboarding() {
               className="h-9 w-auto object-contain sm:h-10"
               priority
             />
-            <div className="mt-3 flex items-center gap-2" aria-label={`Paso ${step} de 2`}>
-              <span
-                className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${
-                  step === 1 ? "bg-brand-green-900 text-white" : "bg-brand-lime-soft text-brand-green-900"
-                }`}
+            {hasSavedFarm ? (
+              <button
+                type="button"
+                className="shrink-0 rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
+                onClick={dismissOnboarding}
               >
-                1 · Lugar
-              </span>
-              <span className="h-px flex-1 bg-card-border" aria-hidden />
-              <span
-                className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${
-                  step === 2 ? "bg-brand-green-900 text-white" : "bg-white text-ink-soft"
-                }`}
-              >
-                2 · Cultivo
-              </span>
-            </div>
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight">
+                Volver
+              </button>
+            ) : null}
+          </div>
+          <div className="flex w-full items-center gap-2" aria-label={`Paso ${step} de 2`}>
+            <span
+              className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-extrabold ${
+                step === 1 ? "bg-brand-green-900 text-white" : "bg-brand-lime-soft text-brand-green-900"
+              }`}
+            >
+              1 · Lugar
+            </span>
+            <span className="h-px min-w-0 flex-1 bg-card-border" aria-hidden />
+            <span
+              className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-extrabold ${
+                step === 2 ? "bg-brand-green-900 text-white" : "bg-white text-ink-soft"
+              }`}
+            >
+              2 · Cultivo
+            </span>
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-2xl font-extrabold tracking-tight">
               {step === 1 ? "¿Dónde está tu chacra?" : "¿Qué siembras?"}
             </h1>
             <p className="mt-1 text-sm text-ink-soft">
@@ -56,15 +67,6 @@ export function Onboarding() {
                 : "Solo calculamos avisos para estos tres cultivos."}
             </p>
           </div>
-          {hasSavedFarm ? (
-            <button
-              type="button"
-              className="shrink-0 rounded-xl border border-card-border px-3 py-2 text-sm font-extrabold text-brand-green-900"
-              onClick={dismissOnboarding}
-            >
-              Volver
-            </button>
-          ) : null}
         </header>
 
         <div className="mt-4 min-h-0 flex-1">
