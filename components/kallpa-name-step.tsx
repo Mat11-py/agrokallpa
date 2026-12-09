@@ -87,10 +87,18 @@ export function KallpaNameStep({ value, onChange, onReady }: Props) {
     window.setTimeout(() => onReady(name), 420);
   }
 
+  const listening = !celebrating && idle && !reduced && nick.length > 0;
+
   return (
     <div className="flex h-full min-h-0 flex-col items-center justify-center gap-6 lg:flex-row lg:items-center lg:justify-center lg:gap-10">
-      <div className={`relative mx-auto w-auto max-w-full ${celebrating ? "kallpa-celebrate" : reduced ? "" : "kallpa-enter"}`}>
-        <div className={!celebrating && idle && !reduced ? "kallpa-idle" : undefined}>
+      <div className={`kallpa-stage mx-auto w-auto max-w-full ${celebrating ? "kallpa-celebrate" : reduced ? "" : "kallpa-enter"}`}>
+        <div
+          className={
+            !celebrating && idle && !reduced
+              ? `kallpa-idle${listening ? " is-listening" : ""}`
+              : undefined
+          }
+        >
           <Image
             src="/brand/mascota-agrokallpa.webp"
             alt="Kallpa, el asistente de AgroKallpa"
@@ -100,6 +108,12 @@ export function KallpaNameStep({ value, onChange, onReady }: Props) {
             className="h-[200px] w-auto object-contain lg:h-[360px]"
           />
         </div>
+        {!reduced ? (
+          <span
+            className={`kallpa-shadow${listening ? " is-listening" : ""}${celebrating ? " is-celebrating" : ""}`}
+            aria-hidden
+          />
+        ) : null}
       </div>
 
       <div className={`w-full max-w-md ${bubbleOn || reduced ? "kallpa-bubble" : "opacity-0"}`}>

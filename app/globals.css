@@ -920,41 +920,102 @@ button:disabled {
   }
 }
 
-/* Kallpa · paso Tu nombre (solo transform / opacity) */
+/* Kallpa Â· paso Tu nombre (solo transform / opacity) */
 @keyframes kallpa-enter {
   0% {
     opacity: 0;
-    transform: translateY(40px);
+    transform: translateY(40px) rotate(-2deg) scale(0.96);
   }
-  70% {
+  55% {
     opacity: 1;
-    transform: translateY(-6px);
+    transform: translateY(-10px) rotate(1.5deg) scale(1.03);
+  }
+  75% {
+    transform: translateY(2px) rotate(-0.8deg) scale(0.99);
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) rotate(0deg) scale(1);
   }
 }
 
+/* Balanceo vivo: pivote desde los pies */
 @keyframes kallpa-idle {
+  0% {
+    transform: translateY(0) rotate(0deg) scale(1, 1);
+  }
+  15% {
+    transform: translateY(-5px) rotate(-2.2deg) scale(1.01, 0.99);
+  }
+  30% {
+    transform: translateY(-2px) rotate(-0.6deg) scale(0.995, 1.01);
+  }
+  45% {
+    transform: translateY(-7px) rotate(2deg) scale(1.015, 0.985);
+  }
+  60% {
+    transform: translateY(-1px) rotate(1.2deg) scale(0.99, 1.015);
+  }
+  75% {
+    transform: translateY(-6px) rotate(-1.4deg) scale(1.01, 0.99);
+  }
+  90% {
+    transform: translateY(-3px) rotate(0.5deg) scale(1.005, 1);
+  }
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1, 1);
+  }
+}
+
+@keyframes kallpa-shadow {
   0%,
   100% {
-    transform: translateY(0);
+    transform: scaleX(1);
+    opacity: 0.22;
   }
-  50% {
-    transform: translateY(-4px);
+  15%,
+  75% {
+    transform: scaleX(0.86);
+    opacity: 0.16;
+  }
+  45% {
+    transform: scaleX(0.78);
+    opacity: 0.12;
+  }
+  60% {
+    transform: scaleX(0.95);
+    opacity: 0.2;
+  }
+}
+
+@keyframes kallpa-listen {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  40% {
+    transform: translateY(-3px) rotate(2.5deg) scale(1.02);
+  }
+  70% {
+    transform: translateY(-1px) rotate(1deg) scale(1.01);
   }
 }
 
 @keyframes kallpa-celebrate {
   0% {
-    transform: scale(1) translateY(0);
+    transform: translateY(0) scale(1, 1) rotate(0deg);
   }
-  45% {
-    transform: scale(1.06) translateY(-12px);
+  25% {
+    transform: translateY(4px) scale(1.08, 0.92) rotate(-2deg);
+  }
+  55% {
+    transform: translateY(-16px) scale(0.96, 1.08) rotate(3deg);
+  }
+  80% {
+    transform: translateY(-4px) scale(1.03, 0.98) rotate(-1deg);
   }
   100% {
-    transform: scale(1) translateY(0);
+    transform: translateY(0) scale(1, 1) rotate(0deg);
   }
 }
 
@@ -969,16 +1030,53 @@ button:disabled {
   }
 }
 
+.kallpa-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: 50% 100%;
+}
+
 .kallpa-enter {
-  animation: kallpa-enter 600ms ease-out both;
+  animation: kallpa-enter 700ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  transform-origin: 50% 100%;
 }
 
 .kallpa-idle {
-  animation: kallpa-idle 3s ease-in-out infinite;
+  animation: kallpa-idle 3.2s ease-in-out infinite;
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+.kallpa-idle.is-listening {
+  animation: kallpa-listen 1.1s ease-in-out infinite;
 }
 
 .kallpa-celebrate {
-  animation: kallpa-celebrate 400ms ease-out both;
+  animation: kallpa-celebrate 480ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+  transform-origin: 50% 100%;
+}
+
+.kallpa-shadow {
+  width: 42%;
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 999px;
+  background: rgb(20 48 27 / 0.28);
+  filter: blur(4px);
+  animation: kallpa-shadow 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.kallpa-shadow.is-listening {
+  animation-duration: 1.1s;
+}
+
+.kallpa-shadow.is-celebrating {
+  animation: none;
+  opacity: 0.1;
+  transform: scaleX(0.7);
 }
 
 .kallpa-bubble {
@@ -989,10 +1087,16 @@ button:disabled {
 @media (prefers-reduced-motion: reduce) {
   .kallpa-enter,
   .kallpa-idle,
+  .kallpa-idle.is-listening,
   .kallpa-celebrate,
+  .kallpa-shadow,
   .kallpa-bubble {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
+  }
+
+  .kallpa-shadow {
+    opacity: 0.18 !important;
   }
 }
