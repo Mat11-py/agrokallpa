@@ -148,17 +148,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 role="menuitem"
-                className="block w-full px-3 py-2.5 text-left text-sm font-extrabold hover:bg-brand-lime-soft"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setPickerOpen(true);
-                }}
-              >
-                Cambiar chacra
-              </button>
-              <button
-                type="button"
-                role="menuitem"
                 className="block w-full px-3 py-2.5 text-left text-sm font-extrabold text-brand-green-900 hover:bg-brand-lime-soft"
                 onClick={async () => {
                   setMenuOpen(false);
