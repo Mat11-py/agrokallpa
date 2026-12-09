@@ -58,7 +58,7 @@ const ACTION_MAP =
   "inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#78C000] px-2 text-sm font-extrabold text-[#14301B] transition-[filter] hover:brightness-[0.92]";
 
 export function HomeBoard() {
-  const { bundle, districtId, cropId, setFarm, nickname, welcomeLine, clearWelcomeLine } = useFarm();
+  const { bundle, districtId, cropId, setFarm, welcomeLine, clearWelcomeLine } = useFarm();
   const district = getDistrict(districtId);
   const crop = getCrop(cropId);
   const semaforo = bundle.semaforos.find((row) => row.district_id === district.id && row.crop_id === crop.id);
